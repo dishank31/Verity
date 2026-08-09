@@ -47,9 +47,11 @@ export default function DashboardPage() {
     const [businessId, setBusinessId] = useState<number>(1);
     const [loading, setLoading] = useState(false);
     const [mounted, setMounted] = useState(false);
+    const [todayLabel, setTodayLabel] = useState('');
 
     useEffect(() => {
         setMounted(true);
+        setTodayLabel(new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' }));
     }, []);
 
     const [cashflow, setCashflow] = useState<CashflowSummary | null>(null);
@@ -127,7 +129,7 @@ export default function DashboardPage() {
                     <div>
                         <div className="flex items-center gap-3 mb-2">
                             <Stamp tone="red">Munshi's Note</Stamp>
-                            <span className="text-xs text-ink-faint">{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</span>
+                            <span className="text-xs text-ink-faint">{todayLabel}</span>
                         </div>
                         <h1 className="font-display text-4xl sm:text-5xl font-semibold tracking-tight text-ink leading-[1.05]">
                             Namaste, <span className="italic text-brand">Dishank.</span>
