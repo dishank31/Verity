@@ -1,0 +1,28 @@
+# Node
+node_modules/
+.next/
+coverage/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+env/
+.pytest_cache/
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Databases
+*.db
+verity.db
+
+# OS generated files
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
