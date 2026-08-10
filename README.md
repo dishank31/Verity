@@ -31,7 +31,7 @@ The system is split into:
 |---|---|
 | Web framework | **FastAPI** 0.122 (`uvicorn` for serving) |
 | ORM / models | **SQLModel** (SQLAlchemy + Pydantic combined) |
-| Database | **SQLite** (`verity.db`, file-based) |
+| Database | **PostgreSQL** (via Supabase) + **Alembic** for migrations |
 | LLM | **Google Gemini** via `google-generativeai` (`gemini-2.5-flash` default) |
 | WhatsApp delivery | **Twilio** (`twilio` SDK) WhatsApp Business API |
 | Data / parsing | `pandas`, `Pillow`, `pytesseract` (OCR declared in deps but not wired up) |
@@ -62,13 +62,13 @@ The system is split into:
 
 ```
 verity/
-├── PROJECT_GUIDE.md            <- this file
-├── package.json                <- STALE duplicate of frontend deps (see §17)
+├── README.md                   <- this file
 ├── .gitignore                  <- ignores /backend/.env, node_modules, *.db, etc.
-├── package-lock.json           <- root lock (stale, mirrors frontend)
-├── verity.db                   <- SQLite DB at repo root (gitignored)
+├── render.yaml                 <- Render deployment config
 ├── backend/
-│   ├── main.py                 <- FastAPI app, CORS, router registration, startup init_db()
+│   ├── main.py                 <- FastAPI app, CORS, router registration, health check
+│   ├── alembic.ini             <- Alembic configuration
+│   ├── migrations/             <- Alembic migration scripts
 │   ├── config.py               <- Settings (env-driven)
 │   ├── db.py                   <- engine, init_db(), get_session()
 │   ├── requirements.txt
@@ -140,7 +140,7 @@ to derive numbers from the DB before handing them to an agent.
 
 ## 5. Data Model (`backend/models/` — SQLModel tables)
 
-All tables are created on startup by `db.init_db()` → `SQLModel.metadata.create_all(engine)`.
+All tables are managed by **Alembic** migrations (e.g. `alembic upgrade head`).
 
 | Table | Fields | Notes |
 |---|---|---|
@@ -312,22 +312,20 @@ overdue invoices) is NOT implemented.
 ## 12. Configuration & Environment
 
 `backend/config.py` → `Settings` (loaded from `.env` via `python-dotenv`):
-- `DATABASE_URL` (default `sqlite:///{BASE_DIR}/verity.db`)
+- `DATABASE_URL` (PostgreSQL connection string; REQUIRED — fails loudly if missing)
 - `GEMINI_API_KEY` — required for live AI; without it `generate_content` returns `{"error":...}`
 - `LLM_MODEL` (default `gemini-2.5-flash`)
 - `CORS_ORIGINS` (comma-split; default `*`)
 - `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_WHATSAPP_FROM`
+- `S3_ENDPOINT_URL`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_BUCKET_NAME`, `S3_REGION`
 
-`backend/.env` currently holds **real-looking credentials** (Gemini key + Twilio SID/token).
-`backend/.env.example` documents all vars. See §18 (security).
+`backend/.env.example` documents all required variables. The real `.env` is correctly gitignored.
 
 ---
 
 ## 13. Database & Seeding
 
-- SQLite file: `verity.db` (both at repo root `D:\Verity\verity\verity.db` and
-  `backend/verity.db` exist in the tree — the active one is whatever `DATABASE_URL`
-  points to, i.e. `./verity.db` relative to `backend/`).
+- Database is **PostgreSQL**. The backend uses SQLAlchemy connection pooling optimized for Supabase's transaction pooler (port 6543).
 - `seed_db.py` → `seed_data()`: clears business #1 and recreates:
   - Business `TechFlow Solutions` (owner Dishank, Tech, Bangalore).
   - 4 contacts (Alpha/Beta customers, Gamma/Delta suppliers).
@@ -415,11 +413,7 @@ These are the things an agent MUST know before "fixing" or "extending" behavior:
    months" (`total_inflow_last_3m`), but the dashboard UI labels Total Inflow as
    "Last 30 days". Cosmetic inconsistency; clarify the intended window.
 
-7. **Stale duplicate `package.json` at repo root.** `D:\Verity\verity\package.json`
-   duplicates frontend deps with slightly different versions (`next ^16.2.1` vs real
-   `next 16.0.10`). The frontend does NOT use the root one. Consider deleting the root copy.
-
-8. **`agents/__init__.py` vs inline models in `routers/actions.py`.** The actions router
+7. **`agents/__init__.py` vs inline models in `routers/actions.py`.** The actions router
    defines its own request/response models instead of using `schemas/actions.py`
    (which is therefore dead code). Also `from agents import reminder_agent` is used in
    actions router (package-style import) while other routers use `from agents.x import y`.
@@ -448,7 +442,8 @@ These are the things an agent MUST know before "fixing" or "extending" behavior:
 ```bash
 cd backend
 pip install -r requirements.txt
-# ensure .env exists (copy .env.example -> .env, fill GEMINI_API_KEY + TWILIO_*)
+# ensure .env exists (copy .env.example -> .env, fill DATABASE_URL, GEMINI_API_KEY + TWILIO_*)
+alembic upgrade head
 uvicorn main:app --reload --port 8000
 # API docs: http://127.0.0.1:8000/docs
 ```
@@ -477,10 +472,7 @@ All pages degrade gracefully to mock data if the backend is unreachable.
 
 ## 18. Security Notes (read before committing)
 
-- **`backend/.env` is committed to git** and contains what appear to be **real**
-  `GEMINI_API_KEY`, `TWILIO_ACCOUNT_SID`, and `TWILIO_AUTH_TOKEN`. The repo's
-  `.gitignore` (both root and `backend/`) lists `*.env` / `.env`, so this should ideally
-  be rotated and removed from history. Treat these as compromised; do not expose further.
+- **`.env` isolation**: The `.env` file containing secrets is strictly gitignored. The repository history has been cleaned and reinitialized, so no credentials are fundamentally tracked in the git history.
 - **CORS is open (`*`)** and **no authentication** exists on any endpoint — any caller can
   read/write any business's data by guessing `business_id`. Not production-safe.
 - **No input sanitization** beyond Pydantic models; raw_text is stored verbatim.
@@ -507,8 +499,8 @@ All pages degrade gracefully to mock data if the backend is unreachable.
 2. Wire `parse_and_save_transaction` into an ingest router (or add a persistent ingest path + RawEvent writes).
 3. Implement the empty `services/` and `utils/` placeholders (invoice status recompute, OCR, parsing helpers, scheduler).
 4. Align frontend/backend field names (bugs #4, #5).
-5. Remove duplicate root `package.json`; add real backend tests in `tests/`.
-6. Add auth + tighten CORS; rotate/remove committed secrets.
+5. Add real backend tests in `tests/`.
+6. Add auth + tighten CORS setup.
 7. Implement `workers/` if any scheduled/autonomous behavior is desired (e.g. auto reminders for overdue invoices).
 8. Decide on a real forecasting method (stats model) vs LLM-only explanation.
 ```
