@@ -77,6 +77,7 @@ def _clear_refresh_cookie(response: Response) -> None:
 
 def _business_public(b: Business) -> BusinessPublic:
     return BusinessPublic(
+        id=b.id,
         business_uid=b.business_uid or "",
         name=b.name,
         owner_name=b.owner_name,

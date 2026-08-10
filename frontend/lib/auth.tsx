@@ -16,6 +16,7 @@ export interface AuthUser {
 }
 
 export interface AuthBusiness {
+    id: number;
     business_uid: string;
     name: string;
     owner_name?: string;

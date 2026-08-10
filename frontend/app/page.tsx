@@ -10,7 +10,9 @@ import {
 } from 'lucide-react';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import DataIngestion from '../components/DataIngestion';
-import { PageHeader, SectionLabel, Stamp, formatINR, BusinessIdInput, GhostButton } from '../components/ui';
+import { PageHeader, SectionLabel, Stamp, formatINR, GhostButton } from '../components/ui';
+import { useAuth } from '../lib/auth';
+import { useRouter } from 'next/navigation';
 
 // Mock data for the chart
 const chartData = [
@@ -44,7 +46,9 @@ const CustomTooltip = ({ active, payload, label }: any) => {
 };
 
 export default function DashboardPage() {
-    const [businessId, setBusinessId] = useState<number>(1);
+    const router = useRouter();
+    const { user, business, loading: authLoading, isAuthenticated } = useAuth();
+    const businessId = business?.id ?? null;
     const [loading, setLoading] = useState(false);
     const [mounted, setMounted] = useState(false);
     const [todayLabel, setTodayLabel] = useState('');
@@ -53,6 +57,13 @@ export default function DashboardPage() {
         setMounted(true);
         setTodayLabel(new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' }));
     }, []);
+
+    // Auth guard: send unauthenticated users to login (like a real deployed site).
+    useEffect(() => {
+        if (!authLoading && !isAuthenticated) {
+            router.replace('/login');
+        }
+    }, [authLoading, isAuthenticated, router]);
 
     const [cashflow, setCashflow] = useState<CashflowSummary | null>(null);
     const [insights, setInsights] = useState<Insight[]>([]);
@@ -64,6 +75,7 @@ export default function DashboardPage() {
     const bottomRef = useRef<HTMLDivElement>(null);
 
     const loadData = async () => {
+        if (businessId == null) return;
         setLoading(true);
         try {
             const [cfRes, insRes, fcRes] = await Promise.allSettled([
@@ -104,14 +116,20 @@ export default function DashboardPage() {
         }
     };
 
+    // Run entrance animations once on mount.
     useEffect(() => {
-        loadData();
         const tl = gsap.timeline({ defaults: { ease: "power2.out" } });
         if (heroRef.current) tl.fromTo(heroRef.current.children, { y: 24, opacity: 0 }, { y: 0, opacity: 1, duration: 0.7, stagger: 0.08 });
         if (metricsRef.current) tl.fromTo(metricsRef.current.children, { y: 18, opacity: 0 }, { y: 0, opacity: 1, duration: 0.55, stagger: 0.08 }, "-=0.35");
         if (chartRef.current) tl.fromTo(chartRef.current, { y: 18, opacity: 0 }, { y: 0, opacity: 1, duration: 0.55 }, "-=0.25");
         if (bottomRef.current) tl.fromTo(bottomRef.current.children, { y: 18, opacity: 0 }, { y: 0, opacity: 1, duration: 0.55, stagger: 0.08 }, "-=0.2");
     }, []);
+
+    // Load data whenever the authenticated business is known.
+    useEffect(() => {
+        if (businessId != null) loadData();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [businessId]);
 
     const trendConfig = (trend?: string) => {
         if (trend === 'improving') return { icon: TrendingUp, cls: 'text-mehndi', label: 'Improving' };
@@ -120,6 +138,15 @@ export default function DashboardPage() {
     };
     const fc = trendConfig(forecast?.trend);
     const TrendIcon = fc.icon;
+
+    // While checking auth (or redirecting), render nothing to avoid flashing the dashboard.
+    if (authLoading || !isAuthenticated) {
+        return (
+            <div className="min-h-[50vh] flex items-center justify-center">
+                <RefreshCw size={22} className="animate-spin text-ink-faint" />
+            </div>
+        );
+    }
 
     return (
         <div className="space-y-10">
@@ -132,7 +159,7 @@ export default function DashboardPage() {
                             {mounted && <span className="text-xs text-ink-faint">{todayLabel}</span>}
                         </div>
                         <h1 className="font-display text-4xl sm:text-5xl font-semibold tracking-tight text-ink leading-[1.05]">
-                            Namaste, <span className="italic text-brand">Dishank.</span>
+                            Namaste, <span className="italic text-brand">{business?.owner_name?.split(' ')[0] || business?.name || 'there'}.</span>
                         </h1>
                         <p className="text-ink-soft mt-3 max-w-xl text-[15px] leading-relaxed">
                             Your ledger is balanced and your cash is being watched. Here's what your
@@ -140,8 +167,7 @@ export default function DashboardPage() {
                         </p>
                     </div>
                     <div className="flex items-center gap-3 flex-shrink-0">
-                        <BusinessIdInput value={businessId} onChange={setBusinessId} />
-                        <GhostButton onClick={loadData} disabled={loading}>
+                        <GhostButton onClick={loadData} disabled={loading || businessId == null}>
                             <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
                             {loading ? 'Refreshing' : 'Refresh'}
                         </GhostButton>

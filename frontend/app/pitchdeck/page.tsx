@@ -5,7 +5,8 @@ import { API } from '../../lib/api';
 import { PitchdeckResponse } from '../../types';
 import gsap from 'gsap';
 import { Presentation, Share2, Printer, Loader2, Sparkles } from 'lucide-react';
-import { PageHeader, SectionLabel, Stamp, BusinessIdInput, PrimaryButton, GhostButton } from '../../components/ui';
+import { PageHeader, SectionLabel, Stamp, PrimaryButton, GhostButton } from '../../components/ui';
+import { useBusiness } from '../../lib/useBusiness';
 
 const MOCK_DECK: PitchdeckResponse = {
     title: "Growth Strategy 2024",
@@ -54,12 +55,13 @@ const MOCK_DECK: PitchdeckResponse = {
 };
 
 export default function PitchdeckPage() {
-    const [businessId, setBusinessId] = useState(1);
+    const { businessId } = useBusiness();
     const [deck, setDeck] = useState<PitchdeckResponse | null>(null);
     const [loading, setLoading] = useState(false);
     const containerRef = useRef<HTMLDivElement>(null);
 
     const generateDeck = async () => {
+        if (businessId == null) return;
         setLoading(true);
         try {
             const res = await API.post('/pitchdeck/generate', { business_id: businessId });
@@ -106,8 +108,7 @@ export default function PitchdeckPage() {
                 hindi="कहानी"
                 subtitle="Your munshi turns the books into a story investors and banks want to hear."
             >
-                <BusinessIdInput value={businessId} onChange={setBusinessId} />
-                <PrimaryButton onClick={generateDeck} disabled={loading}>
+                <PrimaryButton onClick={generateDeck} disabled={loading || businessId == null}>
                     {loading ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} />}
                     {loading ? 'Crafting…' : 'Generate Deck'}
                 </PrimaryButton>

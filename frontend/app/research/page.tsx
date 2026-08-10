@@ -6,7 +6,8 @@ import {
     Search, Globe, TrendingUp, AlertTriangle, FileText, ExternalLink,
     ChevronDown, ChevronUp, Target, Users, Lightbulb, RefreshCw, Loader2
 } from 'lucide-react';
-import { PageHeader, Stamp, SectionLabel, BusinessIdInput, PrimaryButton } from '../../components/ui';
+import { PageHeader, Stamp, SectionLabel, PrimaryButton } from '../../components/ui';
+import { useBusiness } from '../../lib/useBusiness';
 
 interface MarketInsight {
     category: string;
@@ -97,7 +98,7 @@ const RELEVANCE_CONFIG: Record<string, { label: string; cls: string }> = {
 };
 
 export default function ResearchPage() {
-    const [businessId, setBusinessId] = useState(1);
+    const { businessId } = useBusiness();
     const [report, setReport] = useState<ResearchReport | null>(null);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -105,6 +106,7 @@ export default function ResearchPage() {
     const [showQueries, setShowQueries] = useState(false);
 
     const runResearch = async () => {
+        if (businessId == null) return;
         setLoading(true);
         setError(null);
         try {
@@ -135,8 +137,7 @@ export default function ResearchPage() {
                 hindi="खोज"
                 subtitle="Your munshi scans the bazaar — trends, schemes, threats, and openings for your business."
             >
-                <BusinessIdInput value={businessId} onChange={setBusinessId} />
-                <PrimaryButton onClick={runResearch} disabled={loading}>
+                <PrimaryButton onClick={runResearch} disabled={loading || businessId == null}>
                     {loading ? <Loader2 size={15} className="animate-spin" /> : <Search size={15} />}
                     {loading ? 'Scanning…' : 'Run Research'}
                 </PrimaryButton>

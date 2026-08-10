@@ -120,6 +120,7 @@ class LoginRequest(BaseModel):
 # ---------- Responses ----------
 
 class BusinessPublic(BaseModel):
+    id: int
     business_uid: str
     name: str
     owner_name: Optional[str] = None

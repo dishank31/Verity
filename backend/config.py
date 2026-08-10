@@ -16,7 +16,12 @@ class Settings:
 
     GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
     LLM_MODEL = os.getenv("LLM_MODEL", "gemini-2.5-flash")
-    CORS_ORIGINS = os.getenv("CORS_ORIGINS", "*").split(",")
+    # Default to the local dev frontend origins. Browsers reject allow_origins="*"
+    # when credentials (cookies) are used, so never default to "*".
+    CORS_ORIGINS = os.getenv(
+        "CORS_ORIGINS",
+        "http://localhost:3000,http://127.0.0.1:3000",
+    ).split(",")
     TWILIO_ACCOUNT_SID = os.getenv("TWILIO_ACCOUNT_SID")
     TWILIO_AUTH_TOKEN = os.getenv("TWILIO_AUTH_TOKEN")
     TWILIO_WHATSAPP_FROM = os.getenv("TWILIO_WHATSAPP_FROM")

@@ -5,15 +5,17 @@ import { API } from '../../lib/api';
 import { Insight, normalizeInsights } from '../../types';
 import gsap from 'gsap';
 import { Lightbulb, AlertTriangle, CheckCircle2, Info, RefreshCw, ArrowRight } from 'lucide-react';
-import { PageHeader, Stamp, BusinessIdInput, GhostButton } from '../../components/ui';
+import { PageHeader, Stamp, GhostButton } from '../../components/ui';
+import { useBusiness } from '../../lib/useBusiness';
 
 export default function InsightsPage() {
-    const [businessId, setBusinessId] = useState(1);
+    const { businessId, ready } = useBusiness();
     const [insights, setInsights] = useState<Insight[]>([]);
     const [loading, setLoading] = useState(false);
     const containerRef = useRef<HTMLDivElement>(null);
 
     const fetchInsights = async () => {
+        if (businessId == null) return;
         setLoading(true);
         try {
             const res = await API.get(`/insights/${businessId}`);
@@ -36,8 +38,9 @@ export default function InsightsPage() {
     };
 
     useEffect(() => {
-        fetchInsights();
-    }, [businessId]);
+        if (ready) fetchInsights();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [businessId, ready]);
 
     useEffect(() => {
         if (insights.length > 0 && containerRef.current) {
@@ -65,8 +68,7 @@ export default function InsightsPage() {
                 hindi="सूझ"
                 subtitle="Your munshi's reading of the books — risks, opportunities, and what to do next."
             >
-                <BusinessIdInput value={businessId} onChange={setBusinessId} />
-                <GhostButton onClick={fetchInsights} disabled={loading}>
+                <GhostButton onClick={fetchInsights} disabled={loading || businessId == null}>
                     <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
                     Refresh
                 </GhostButton>
