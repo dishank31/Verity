@@ -19,7 +19,7 @@ def init_db():
     Used as a fallback when Alembic migrations haven't been run.
     In production, prefer: alembic upgrade head
     """
-    from models import business, contact, invoice, transaction, raw_event, user
+    from models import business, contact, invoice, transaction, raw_event, user, auth_session
     SQLModel.metadata.create_all(engine)
 
 def get_session():

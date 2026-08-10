@@ -3,16 +3,18 @@ from sqlmodel import Session
 from db import get_session
 from schemas.research import ResearchResponse, CustomResearchRequest
 from services.research_service import execute_research, execute_custom_research
+from utils.auth import get_current_business_id, enforce_business_access
 
 router = APIRouter()
 
 
 @router.get("/{business_id}", response_model=ResearchResponse)
-def get_business_research(business_id: int, db: Session = Depends(get_session)):
+def get_business_research(business_id: int, db: Session = Depends(get_session),
+                          current_business_id: int = Depends(get_current_business_id)):
     """
     Run market research for a business by its ID.
-    Scrapes the web for industry-specific insights using Playwright + Gemini.
     """
+    enforce_business_access(business_id, current_business_id)
     try:
         result = execute_research(db, business_id)
     except ValueError:
@@ -24,10 +26,10 @@ def get_business_research(business_id: int, db: Session = Depends(get_session)):
 
 
 @router.post("/custom", response_model=ResearchResponse)
-def run_custom_research(payload: CustomResearchRequest):
+def run_custom_research(payload: CustomResearchRequest,
+                        current_business_id: int = Depends(get_current_business_id)):
     """
     Run market research with custom parameters.
-    No DB lookup — provide business context directly.
     """
     try:
         result = execute_custom_research(

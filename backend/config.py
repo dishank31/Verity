@@ -28,4 +28,30 @@ class Settings:
     S3_BUCKET_NAME = os.getenv("S3_BUCKET_NAME", "receipts")
     S3_REGION = os.getenv("S3_REGION", "ap-southeast-2")
 
+    # --- Authentication ---
+    # Backend-only signing secret for JWT access tokens. NEVER expose via NEXT_PUBLIC_*.
+    JWT_SECRET = os.getenv("JWT_SECRET")
+    if not JWT_SECRET:
+        raise RuntimeError(
+            "JWT_SECRET environment variable is not set. "
+            "Generate a strong random secret, e.g.: python -c \"import secrets; print(secrets.token_urlsafe(64))\""
+        )
+    JWT_ALGORITHM = os.getenv("JWT_ALGORITHM", "HS256")
+    ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "15"))
+    REFRESH_TOKEN_EXPIRE_DAYS = int(os.getenv("REFRESH_TOKEN_EXPIRE_DAYS", "30"))
+    # Cookie settings
+    COOKIE_SECURE = os.getenv("COOKIE_SECURE", "false").lower() == "true"  # True in production (HTTPS)
+    COOKIE_SAMESITE = os.getenv("COOKIE_SAMESITE", "lax")
+    REFRESH_COOKIE_NAME = os.getenv("REFRESH_COOKIE_NAME", "verity_refresh")
+    # Environment flag
+    ENVIRONMENT = os.getenv("ENVIRONMENT", "development")
+
+    # --- Google OAuth (optional) ---
+    GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID")
+    GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET")
+    GOOGLE_REDIRECT_URI = os.getenv("GOOGLE_REDIRECT_URI")
+
+    # Rate limiting (disabled in tests)
+    RATE_LIMIT_ENABLED = os.getenv("RATE_LIMIT_ENABLED", "true").lower() == "true"
+
 settings = Settings()

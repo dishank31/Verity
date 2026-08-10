@@ -4,16 +4,20 @@ from db import get_session
 from schemas.forecast import ForecastExplainRequest, ForecastExplainResponse
 from agents.forecast_agent import explain_forecast
 from services.pitchdeck_service import compute_business_metrics
+from utils.auth import get_current_business_id, enforce_business_access
 
 router = APIRouter()
 
 @router.post("/explain", response_model=ForecastExplainResponse)
-def explain_forecast_endpoint(payload: ForecastExplainRequest):
+def explain_forecast_endpoint(payload: ForecastExplainRequest,
+                              current_business_id: int = Depends(get_current_business_id)):
     result = explain_forecast(payload.forecast_data)
     return result
 
 @router.get("/{business_id}")
-def get_business_forecast(business_id: int, db: Session = Depends(get_session)):
+def get_business_forecast(business_id: int, db: Session = Depends(get_session),
+                          current_business_id: int = Depends(get_current_business_id)):
+    enforce_business_access(business_id, current_business_id)
     try:
         metrics = compute_business_metrics(db, business_id)
     except ValueError:

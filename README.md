@@ -3,16 +3,6 @@
 ## 1. Project description
 Verity is an AI-powered financial management platform ("Digital Munshi") for Indian MSMEs (micro/small/medium businesses). It turns messy raw financial inputs (UPI messages, WhatsApp texts, SMS, POS slips, invoices, CSV bank statements) into structured data, then surfaces AI-generated insights, forecasts, risk flags, payment reminders, financial reports, and investor pitch decks.
 
----
-
-## . What the Product Is
-
-**Verity** is an AI-powered financial management platform for **Indian MSMEs**
-(micro/small/medium businesses). The idea is to turn messy raw financial inputs
-(UPI messages, WhatsApp texts, SMS, POS slips, invoices, CSV bank statements)
-into structured data, then surface AI-generated insights, forecasts, risk flags,
-payment reminders, financial reports, and investor pitch decks.
-
 Target user: a small business owner (e.g. "Dishank" / "TechFlow Solutions" in the
 seed data). Language/currency context is **INR** and **English/Hinglish/Hindi**.
 

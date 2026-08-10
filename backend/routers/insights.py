@@ -4,16 +4,20 @@ from db import get_session
 from schemas.insights import InsightGenerateRequest, InsightGenerateResponse
 from agents.insight_agent import generate_insights
 from services.pitchdeck_service import compute_business_metrics # Reusing metrics logic
+from utils.auth import get_current_business_id, enforce_business_access
 
 router = APIRouter()
 
 @router.post("/generate", response_model=InsightGenerateResponse)
-def generate_insights_endpoint(payload: InsightGenerateRequest):
+def generate_insights_endpoint(payload: InsightGenerateRequest,
+                               current_business_id: int = Depends(get_current_business_id)):
     result = generate_insights(payload.metrics)
     return {"insights": result.get("insights", [])}
 
 @router.get("/{business_id}")
-def get_business_insights(business_id: int, db: Session = Depends(get_session)):
+def get_business_insights(business_id: int, db: Session = Depends(get_session),
+                          current_business_id: int = Depends(get_current_business_id)):
+    enforce_business_access(business_id, current_business_id)
     # 1. Compute metrics
     try:
         metrics = compute_business_metrics(db, business_id)
