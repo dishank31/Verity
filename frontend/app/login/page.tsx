@@ -3,14 +3,16 @@
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { API } from '../../lib/api';
-import { BookOpen, Loader2, LogIn } from 'lucide-react';
+import { BookOpen, Loader2, LogIn, Eye, EyeOff } from 'lucide-react';
 import { PrimaryButton, inputCls, labelCls } from '../../components/ui';
+import { useAuth } from '../../lib/auth';
 
 export default function LoginPage() {
     const router = useRouter();
-    const [email, setEmail] = useState('');
+    const { login } = useAuth();
+    const [businessId, setBusinessId] = useState('');
     const [password, setPassword] = useState('');
+    const [showPassword, setShowPassword] = useState(false);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
@@ -18,24 +20,11 @@ export default function LoginPage() {
         e.preventDefault();
         setLoading(true);
         setError(null);
-
         try {
-            const formData = new FormData();
-            formData.append('username', email);
-            formData.append('password', password);
-
-            const res = await API.post('/auth/login', formData, {
-                headers: { 'Content-Type': 'multipart/form-data' }
-            });
-
-            if (res.data?.access_token) {
-                localStorage.setItem('token', res.data.access_token);
-                router.push('/');
-            } else {
-                setError('Invalid response from server.');
-            }
+            await login(businessId.trim(), password);
+            router.push('/');
         } catch (err: any) {
-            setError(err?.response?.data?.detail || 'Login failed. Please check your credentials.');
+            setError(err?.response?.data?.detail || 'Invalid Business ID or password.');
         } finally {
             setLoading(false);
         }
@@ -60,27 +49,40 @@ export default function LoginPage() {
                     )}
 
                     <div>
-                        <label className={labelCls}>Email</label>
+                        <label className={labelCls}>Business ID</label>
                         <input
-                            type="email"
-                            value={email}
-                            onChange={(e) => setEmail(e.target.value)}
+                            type="text"
+                            value={businessId}
+                            onChange={(e) => setBusinessId(e.target.value.toUpperCase())}
                             className={inputCls}
-                            placeholder="you@business.com"
+                            placeholder="VRT-MUM-7F4K92"
+                            autoComplete="username"
                             required
                         />
+                        <p className="text-xs text-ink-faint mt-1.5">The ID you received when you registered your business.</p>
                     </div>
 
                     <div>
                         <label className={labelCls}>Password</label>
-                        <input
-                            type="password"
-                            value={password}
-                            onChange={(e) => setPassword(e.target.value)}
-                            className={inputCls}
-                            placeholder="••••••••"
-                            required
-                        />
+                        <div className="relative">
+                            <input
+                                type={showPassword ? 'text' : 'password'}
+                                value={password}
+                                onChange={(e) => setPassword(e.target.value)}
+                                className={`${inputCls} pr-11`}
+                                placeholder="••••••••"
+                                autoComplete="current-password"
+                                required
+                            />
+                            <button
+                                type="button"
+                                onClick={() => setShowPassword((s) => !s)}
+                                className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-faint hover:text-ink"
+                                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                            >
+                                {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+                            </button>
+                        </div>
                     </div>
 
                     <PrimaryButton type="submit" disabled={loading} className="w-full">

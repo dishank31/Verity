@@ -2,6 +2,7 @@ import React from 'react';
 import type { Metadata } from 'next';
 import { Fraunces, Inter } from 'next/font/google';
 import Sidebar from '../components/Sidebar';
+import { AuthProvider } from '../lib/auth';
 import "./globals.css";
 
 const fraunces = Fraunces({
@@ -33,6 +34,7 @@ export default function RootLayout({
         <meta name="viewport" content="width=device-width, initial-scale=1" />
       </head>
       <body suppressHydrationWarning className="bg-paper text-ink transition-colors duration-300">
+        <AuthProvider>
         <div className="paper-grain min-h-screen font-sans">
           <div className="flex min-h-screen">
             <Sidebar />
@@ -49,6 +51,7 @@ export default function RootLayout({
             </div>
           </div>
         </div>
+        </AuthProvider>
       </body>
     </html>
   );

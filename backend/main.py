@@ -10,7 +10,7 @@ from config import settings
 from db import init_db, engine
 from models.business import Business
 from seed_db import seed_data
-from routers import ingest, cashflow, actions, insights, business, pitchdeck, enrichment, risk, forecast, reports, webhooks, auth, upload, research
+from routers import ingest, cashflow, actions, insights, business, pitchdeck, enrichment, risk, forecast, reports, webhooks, auth, upload, research, verification
 
 # Rate limiter (keyed by client IP); disabled in tests
 limiter = Limiter(key_func=get_remote_address, enabled=settings.RATE_LIMIT_ENABLED)
@@ -81,4 +81,5 @@ app.include_router(cashflow.router, prefix="/cashflow", tags=["Cashflow"])
 app.include_router(webhooks.router, prefix="/webhooks", tags=["Webhooks"])
 app.include_router(auth.router)
 app.include_router(research.router, prefix="/research", tags=["Research"])
+app.include_router(verification.router, prefix="/verification", tags=["Verification"])
 
