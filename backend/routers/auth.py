@@ -30,7 +30,9 @@ try:
         create_session, rotate_refresh_token,
         revoke_all_user_sessions, _hash_token,
     )
-    from models.auth_session import AuthSession
+    from models.auth_session import AuthSession, UserIdentity
+    from services.google_oauth import verify_google_id_token, is_configured as google_configured
+    from schemas.auth import GoogleAuthRequest
 except ImportError:
     from ..config import settings
     from ..db import get_session
@@ -48,7 +50,9 @@ except ImportError:
         create_session, rotate_refresh_token,
         revoke_all_user_sessions, _hash_token,
     )
-    from ..models.auth_session import AuthSession
+    from ..models.auth_session import AuthSession, UserIdentity
+    from ..services.google_oauth import verify_google_id_token, is_configured as google_configured
+    from ..schemas.auth import GoogleAuthRequest
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -260,3 +264,82 @@ def me(current_user: User = Depends(get_current_user),
        session: Session = Depends(get_session)):
     business = session.get(Business, current_user.business_id)
     return MeResponse(user=_user_public(current_user), business=_business_public(business))
+
+
+@router.post("/google", response_model=AuthResponse)
+@limiter.limit("10/minute")
+def google_auth(payload: GoogleAuthRequest, response: Response, request: Request,
+                session: Session = Depends(get_session)):
+    """Authenticate via a Google ID token.
+
+    - Existing identity (provider=google, sub) -> log straight in.
+    - Otherwise, if the Google email matches an existing user -> link identity.
+    - Otherwise -> 409: the client must complete onboarding (create a business)
+      or supply an existing BusinessID to link. OAuth alone does NOT prove
+      business ownership.
+    """
+    if not google_configured():
+        raise HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED,
+                            detail="Google sign-in is not configured.")
+
+    claims, error = verify_google_id_token(payload.credential)
+    if error or claims is None:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED,
+                            detail="Invalid Google credential.")
+
+    subject = claims["sub"]
+    email = claims.get("email")
+
+    # 1) Existing linked identity
+    identity = session.exec(
+        select(UserIdentity).where(
+            UserIdentity.provider == "google",
+            UserIdentity.provider_subject == subject,
+        )
+    ).first()
+
+    user: Optional[User] = None
+    if identity:
+        user = session.get(User, identity.user_id)
+    elif email:
+        # 2) Link by verified email to an existing account
+        if claims.get("email_verified"):
+            user = session.exec(select(User).where(User.email == email)).first()
+            if user:
+                session.add(UserIdentity(user_id=user.id, provider="google",
+                                         provider_subject=subject))
+                session.commit()
+
+    if user is None:
+        # 3) New user — must onboard or link an existing BusinessID.
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="No business is linked to this Google account. Complete registration or link an existing Business ID.",
+        )
+
+    if not user.is_active:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED,
+                            detail="Invalid Google credential.")
+
+    business = session.get(Business, user.business_id)
+    if business is None or not business.is_active:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED,
+                            detail="Invalid Google credential.")
+
+    user.last_login_at = datetime.now(timezone.utc)
+    session.add(user)
+    session.commit()
+
+    auth_session, raw_refresh = create_session(
+        session, user.id,
+        user_agent=request.headers.get("user-agent"),
+        ip_address=request.client.host if request.client else None,
+    )
+    access_token = create_access_token(user.id)
+    _set_refresh_cookie(response, raw_refresh)
+
+    return AuthResponse(
+        access_token=access_token,
+        user=_user_public(user),
+        business=_business_public(business),
+    )
