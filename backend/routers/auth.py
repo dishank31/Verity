@@ -23,7 +23,7 @@ try:
         MeResponse, MessageResponse, BusinessPublic, UserPublic,
     )
     from utils.security import hash_password, verify_password
-    from utils.business_id import generate_business_uid
+    from utils.business_id import business_uid_base, format_uid
     from utils.auth import get_current_user
     from services.token_service import create_access_token
     from services.refresh_service import (
@@ -43,7 +43,7 @@ except ImportError:
         MeResponse, MessageResponse, BusinessPublic, UserPublic,
     )
     from ..utils.security import hash_password, verify_password
-    from ..utils.business_id import generate_business_uid
+    from ..utils.business_id import business_uid_base, format_uid
     from ..utils.auth import get_current_user
     from ..services.token_service import create_access_token
     from ..services.refresh_service import (
@@ -92,9 +92,16 @@ def _user_public(u: User) -> UserPublic:
     return UserPublic(email=u.email, phone=u.phone, is_verified=u.is_verified)
 
 
-def _generate_unique_uid(session: Session, city: Optional[str]) -> str:
-    for _ in range(10):
-        uid = generate_business_uid(city)
+def _generate_unique_uid(session: Session, business_name: Optional[str],
+                         city: Optional[str]) -> str:
+    """Generate a memorable, unique Business ID like VRT-SHARM-MUM-01.
+
+    Derived from the business name + city so it is relatable to the owner;
+    a numeric suffix guarantees uniqueness.
+    """
+    base = business_uid_base(business_name, city)
+    for seq in range(1, 100):
+        uid = format_uid(base, seq)
         existing = session.exec(
             select(Business).where(Business.business_uid == uid)
         ).first()
@@ -116,7 +123,7 @@ def register(payload: RegisterRequest, response: Response, request: Request,
         raise HTTPException(status_code=status.HTTP_409_CONFLICT,
                             detail="An account with this email already exists.")
 
-    business_uid = _generate_unique_uid(session, payload.city)
+    business_uid = _generate_unique_uid(session, payload.business_name, payload.city)
 
     business = Business(
         business_uid=business_uid,
@@ -137,8 +144,7 @@ def register(payload: RegisterRequest, response: Response, request: Request,
         is_active=True,
     )
     session.add(business)
-    session.commit()
-    session.refresh(business)
+    session.flush()  # get business.id without committing
 
     user = User(
         business_id=business.id,
@@ -149,7 +155,8 @@ def register(payload: RegisterRequest, response: Response, request: Request,
         is_verified=False,
     )
     session.add(user)
-    session.commit()
+    session.commit()  # single atomic commit: business + user together
+    session.refresh(business)
     session.refresh(user)
 
     # Create session + tokens
@@ -173,8 +180,10 @@ def register(payload: RegisterRequest, response: Response, request: Request,
 @limiter.limit("10/minute")
 def login(payload: LoginRequest, response: Response, request: Request,
           session: Session = Depends(get_session)):
+    # Normalise: uppercase, strip spaces, and remove any stray separators users may type.
+    raw_uid = payload.business_id.strip().upper().replace(" ", "")
     business = session.exec(
-        select(Business).where(Business.business_uid == payload.business_id.strip().upper())
+        select(Business).where(Business.business_uid == raw_uid)
     ).first()
     if business is None or not business.is_active:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=GENERIC_LOGIN_ERROR)

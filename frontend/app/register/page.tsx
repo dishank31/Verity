@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { API, setAccessToken } from '../../lib/api';
@@ -53,6 +53,7 @@ export default function RegisterPage() {
     const [error, setError] = useState<string | null>(null);
     const [businessUid, setBusinessUid] = useState<string | null>(null);
     const [copied, setCopied] = useState(false);
+    const submittingRef = useRef(false);
 
     const set = (k: keyof FormData) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
         setData((d) => ({ ...d, [k]: e.target.value }));
@@ -73,6 +74,8 @@ export default function RegisterPage() {
     const back = () => { setError(null); setStep((s) => Math.max(s - 1, 1)); };
 
     const submit = async () => {
+        if (submittingRef.current) return; // block double-clicks / StrictMode re-invokes
+        submittingRef.current = true;
         setLoading(true);
         setError(null);
         try {
@@ -93,6 +96,7 @@ export default function RegisterPage() {
             setError(typeof detail === 'string' ? detail : 'Registration failed. Please check your details.');
         } finally {
             setLoading(false);
+            submittingRef.current = false;
         }
     };
 
@@ -311,7 +315,7 @@ export default function RegisterPage() {
                             {step > 1 ? (
                                 <GhostButton onClick={back} type="button"><ArrowLeft size={15} /> Back</GhostButton>
                             ) : (
-                                <Link href="/login" className="text-sm text-ink-faint hover:text-ink">Already registered? Sign in</Link>
+                                <Link href="/login" className="inline-flex items-center py-2.5 text-sm text-ink-faint hover:text-ink font-medium">Already registered? Sign in</Link>
                             )}
                             {step < 5 ? (
                                 <PrimaryButton onClick={next} type="button" disabled={!canNext()}>

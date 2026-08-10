@@ -10,7 +10,7 @@ def test_register_success(client):
     r = register_business(client)
     assert r.status_code == 201, r.text
     data = r.json()
-    assert re.match(r"^VRT-[A-Z0-9]{3}-[A-Z0-9]{6}$", data["business_uid"])
+    assert re.match(r"^VRT-[A-Z]{2,5}-[A-Z]{3}-\d{2}$", data["business_uid"])
     assert data["business"]["verification_status"] == "UNVERIFIED"
     # Refresh cookie set
     assert "verity_refresh" in r.cookies

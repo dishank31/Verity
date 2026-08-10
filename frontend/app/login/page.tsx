@@ -55,9 +55,10 @@ export default function LoginPage() {
                             value={businessId}
                             onChange={(e) => setBusinessId(e.target.value.toUpperCase())}
                             className={inputCls}
-                            placeholder="VRT-MUM-7F4K92"
+                            placeholder="VRT-SHARM-MUM-01"
                             autoComplete="username"
                             required
+                            suppressHydrationWarning
                         />
                         <p className="text-xs text-ink-faint mt-1.5">The ID you received when you registered your business.</p>
                     </div>
