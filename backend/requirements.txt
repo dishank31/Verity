@@ -68,3 +68,4 @@ argon2-cffi==25.1.0
 slowapi==0.1.10
 limits==5.8.0
 pytest==9.1.1
+easyocr
