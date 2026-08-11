@@ -26,7 +26,7 @@ def generate_insights(metrics: Dict) -> Dict:
     Generates insights based on pre-computed metrics.
     """
     content = json.dumps(metrics, indent=2)
-    result = generate_content(INSIGHT_SUMMARIZATION_PROMPT, content)
+    result = generate_content(INSIGHT_SUMMARIZATION_PROMPT, content, task_type="parsing")
     if not result or "error" in result:
         print(f"Insight Agent Error: {result['error']}. Using Mock Data.")
         return {

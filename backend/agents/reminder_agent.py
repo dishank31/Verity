@@ -57,7 +57,7 @@ def generate_payment_reminder(context: Dict) -> Dict:
     content = json.dumps(context, indent=2)
 
     # 1. Try Grok
-    result = generate_content(REMINDER_PROMPT, content)
+    result = generate_content(REMINDER_PROMPT, content, task_type="simple")
 
     # 2. If Grok failed / empty message → fallback template
     if not result or not result.get("message") or "error" in result:

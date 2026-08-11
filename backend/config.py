@@ -16,6 +16,18 @@ class Settings:
 
     GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
     LLM_MODEL = os.getenv("LLM_MODEL", "gemini-2.5-flash")
+
+    # --- Multi-provider LLM Router ---
+    # Groq: fast JSON parsing/extraction (Llama 3.1)
+    GROQ_API_KEY = os.getenv("GROQ_API_KEY")
+    GROQ_MODEL = os.getenv("GROQ_MODEL", "llama-3.1-8b-instant")
+    # OpenRouter: heavy text / overflow fallback (free tier)
+    OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
+    OPENROUTER_MODEL = os.getenv("OPENROUTER_MODEL", "meta-llama/llama-3.1-8b-instruct:free")
+    # Local Ollama: zero-cost simple tasks (reminders, short chat)
+    OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434/v1")
+    OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "llama3.2:3b")
+    OLLAMA_ENABLED = os.getenv("OLLAMA_ENABLED", "true").lower() == "true"
     # Default to the local dev frontend origins. Browsers reject allow_origins="*"
     # when credentials (cookies) are used, so never default to "*".
     CORS_ORIGINS = os.getenv(

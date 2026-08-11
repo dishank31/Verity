@@ -18,4 +18,4 @@ Return ONLY JSON.
 
 def map_csv_columns_with_ai(headers: List[str], sample_rows: List[Dict]) -> dict:
     content = f"HEADERS: {headers}\nSAMPLE_ROWS: {sample_rows}"
-    return generate_content(CSV_MAPPING_PROMPT, content)
+    return generate_content(CSV_MAPPING_PROMPT, content, task_type="parsing")

@@ -20,7 +20,7 @@ def explain_forecast(forecast_data: Dict) -> Dict:
     Explains a cashflow forecast.
     """
     content = json.dumps(forecast_data, indent=2)
-    result = generate_content(FORECAST_EXPLANATION_PROMPT, content)
+    result = generate_content(FORECAST_EXPLANATION_PROMPT, content, task_type="heavy_text")
     if not result or "error" in result:
         print(f"Forecast Agent Error: {result['error']}. Using Mock Data.")
         return {

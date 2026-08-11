@@ -63,7 +63,7 @@ def execute_custom_research(business_name: str, industry: str, location: str = "
             "total_sources": scraped_data["total_sources_scraped"],
         }
 
-        result = generate_content(RESEARCH_ANALYSIS_PROMPT, json.dumps(analysis_input, indent=2, default=str))
+        result = generate_content(RESEARCH_ANALYSIS_PROMPT, json.dumps(analysis_input, indent=2, default=str), task_type="heavy_text")
 
         if not result or "error" in result:
             from agents.research_agent import _get_fallback_research

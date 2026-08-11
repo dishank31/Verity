@@ -37,7 +37,7 @@ def match_ledger_entry(transaction_data: Dict, db_snapshot: Dict) -> Dict:
         "transaction": transaction_data,
         "snapshot": db_snapshot
     }, indent=2)
-    return generate_content(LEDGER_MAPPING_PROMPT, content)
+    return generate_content(LEDGER_MAPPING_PROMPT, content, task_type="parsing")
 
 def categorize_transaction(description: str, metadata: Dict) -> Dict:
     """
@@ -47,4 +47,4 @@ def categorize_transaction(description: str, metadata: Dict) -> Dict:
         "description": description,
         "metadata": metadata
     }, indent=2)
-    return generate_content(CATEGORISATION_PROMPT, content)
+    return generate_content(CATEGORISATION_PROMPT, content, task_type="parsing")

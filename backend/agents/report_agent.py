@@ -22,4 +22,4 @@ def generate_financial_report(metrics: Dict) -> Dict:
     Generates a financial health report.
     """
     content = json.dumps(metrics, indent=2)
-    return generate_content(REPORT_GENERATION_PROMPT, content)
+    return generate_content(REPORT_GENERATION_PROMPT, content, task_type="heavy_text")

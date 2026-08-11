@@ -47,7 +47,7 @@ def parse_transaction_with_ai(raw_text: str) -> Dict[str, Any]:
     """
     Parses raw text into a structured transaction using LLM.
     """
-    result = generate_content(TRANSACTION_PARSER_PROMPT, raw_text)
+    result = generate_content(TRANSACTION_PARSER_PROMPT, raw_text, task_type="parsing")
     
     # Fallback if empty or error
     if not result or "error" in result:
@@ -68,7 +68,7 @@ def parse_invoice_with_ai(ocr_text: str) -> Dict[str, Any]:
     """
     Parses OCR text into structured invoice data using LLM.
     """
-    result = generate_content(INVOICE_PARSER_PROMPT, ocr_text)
+    result = generate_content(INVOICE_PARSER_PROMPT, ocr_text, task_type="parsing")
     if not result or "error" in result:
         return {"error": result.get("error", "Failed to parse invoice")}
     return result

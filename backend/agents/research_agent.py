@@ -71,7 +71,7 @@ def _generate_search_queries(business_context: Dict) -> List[str]:
     """
     Uses Gemini to generate targeted search queries based on business profile.
     """
-    result = generate_content(QUERY_GENERATION_PROMPT, json.dumps(business_context, indent=2))
+    result = generate_content(QUERY_GENERATION_PROMPT, json.dumps(business_context, indent=2), task_type="parsing")
 
     if result and "queries" in result:
         logger.info(f"Generated {len(result['queries'])} search queries")
@@ -127,7 +127,7 @@ def run_market_research(business_context: Dict) -> Dict[str, Any]:
 
     # Step 4: Analyze with Gemini
     logger.info(f"Analyzing {scraped_data['total_sources_scraped']} scraped sources with LLM...")
-    result = generate_content(RESEARCH_ANALYSIS_PROMPT, json.dumps(analysis_input, indent=2, default=str))
+    result = generate_content(RESEARCH_ANALYSIS_PROMPT, json.dumps(analysis_input, indent=2, default=str), task_type="heavy_text")
 
     if not result or "error" in result:
         logger.error(f"Research analysis failed: {result}. Using fallback data.")

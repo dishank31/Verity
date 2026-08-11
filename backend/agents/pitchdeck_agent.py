@@ -34,7 +34,7 @@ def generate_pitchdeck_outline(metrics: Dict) -> Dict:
     Generates a pitch deck outline.
     """
     content = json.dumps(metrics, indent=2)
-    result = generate_content(PITCHDECK_SYSTEM_PROMPT, content)
+    result = generate_content(PITCHDECK_SYSTEM_PROMPT, content, task_type="heavy_text")
     
     # Fallback structure if error
     if not result or "error" in result:

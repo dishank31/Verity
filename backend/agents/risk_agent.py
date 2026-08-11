@@ -22,4 +22,4 @@ def analyze_risk_and_demand(recent_transactions: List[Dict], metrics: Dict) -> D
         "recent_transactions": recent_transactions,
         "metrics": metrics
     }, indent=2)
-    return generate_content(RISK_DEMAND_PROMPT, content)
+    return generate_content(RISK_DEMAND_PROMPT, content, task_type="parsing")
