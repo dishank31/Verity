@@ -3,22 +3,32 @@
 import React, { useState, useRef } from 'react';
 import { Upload, FileText, Image as ImageIcon, CheckCircle2, AlertTriangle, Loader2, Trash2, Plus } from 'lucide-react';
 import { SectionLabel, Stamp, PrimaryButton, GhostButton, inputCls } from './ui';
+import { API } from '../lib/api';
+import { useBusiness } from '../lib/useBusiness';
 
 interface ExtractedTransaction {
     date: string;
     description: string;
     amount: number;
-    type?: string;
+    direction?: 'inflow' | 'outflow';
 }
 
 type TabType = 'document' | 'image';
 
+function isoDate(value: unknown): string {
+    const d = value ? new Date(String(value)) : null;
+    if (!d || isNaN(d.getTime())) return new Date().toISOString().split('T')[0];
+    return d.toISOString().split('T')[0];
+}
+
 export default function DataIngestion() {
+    const { businessId, ready } = useBusiness();
     const [activeTab, setActiveTab] = useState<TabType>('document');
     const [file, setFile] = useState<File | null>(null);
     const [dragOver, setDragOver] = useState(false);
     const [uploading, setUploading] = useState(false);
     const [transactions, setTransactions] = useState<ExtractedTransaction[]>([]);
+    const [pendingReviewNote, setPendingReviewNote] = useState<string | null>(null);
     const [saving, setSaving] = useState(false);
     const [savedCount, setSavedCount] = useState<number | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -28,6 +38,7 @@ export default function DataIngestion() {
         setFile(selectedFile);
         setError(null);
         setSavedCount(null);
+        setPendingReviewNote(null);
     };
 
     const handleDrop = (e: React.DragEvent) => {
@@ -37,31 +48,64 @@ export default function DataIngestion() {
         if (droppedFile) handleFileSelect(droppedFile);
     };
 
+    const reset = () => {
+        setTransactions([]);
+        setPendingReviewNote(null);
+        setFile(null);
+    };
+
     const handleUpload = async () => {
         if (!file) return;
+        if (businessId == null) {
+            setError('Please sign in before uploading bills.');
+            return;
+        }
         setUploading(true);
         setError(null);
 
-        const formData = new FormData();
-        formData.append('file', file);
-
-        const endpoint = activeTab === 'document'
-            ? 'http://localhost:8000/upload/document'
-            : 'http://localhost:8000/upload/image';
-
         try {
-            const res = await fetch(endpoint, { method: 'POST', body: formData });
-            if (!res.ok) throw new Error(`Upload failed: ${res.statusText}`);
-            const data = await res.json();
-            setTransactions(data.transactions || []);
-        } catch (err: any) {
-            console.warn("Upload failed, using mock data for demo.");
-            setTransactions([
-                { date: "2024-05-15", description: "Payment from TechCorp Solutions", amount: 45000, type: "credit" },
-                { date: "2024-05-14", description: "Office rent - May", amount: 18000, type: "debit" },
-                { date: "2024-05-12", description: "Supplier payment - Sharma Traders", amount: 12500, type: "debit" },
-                { date: "2024-05-10", description: "Invoice #1042 - Retail client", amount: 8750, type: "credit" },
-            ]);
+            if (activeTab === 'document') {
+                // PDF / CSV / text → parsed invoice data returned for review.
+                const formData = new FormData();
+                formData.append('file', file);
+                const res = await API.post('/upload/document', formData, {
+                    headers: { 'Content-Type': 'multipart/form-data' },
+                    timeout: 120000,
+                });
+                const parsed = res.data?.parsed_data ?? {};
+                if (parsed.error) throw new Error(parsed.error);
+                const total = Number(parsed.total_amount ?? 0);
+                if (!total && !(parsed.invoice_number || parsed.seller || parsed.buyer)) {
+                    setError("Couldn't extract anything useful from this document. Try a clearer scan.");
+                    return;
+                }
+                const description = [parsed.seller || parsed.buyer, parsed.invoice_number ? `Invoice ${parsed.invoice_number}` : null]
+                    .filter(Boolean).join(' — ');
+                setTransactions([{
+                    date: isoDate(parsed.issue_date),
+                    description: description || 'Parsed document entry',
+                    amount: total,
+                    direction: 'outflow',
+                }]);
+            } else {
+                // Photo of a bill → saved by the backend as a pending_review invoice.
+                const formData = new FormData();
+                formData.append('file', file);
+                const res = await API.post(`/upload/image?business_id=${businessId}`, formData, {
+                    headers: { 'Content-Type': 'multipart/form-data' },
+                    timeout: 180000,
+                });
+                const inv = res.data?.invoice;
+                setPendingReviewNote(
+                    inv
+                        ? `Saved for your review — ${inv.counterparty_name || 'unknown party'}, ₹${Number(inv.total_amount || 0).toLocaleString('en-IN')}${inv.invoice_number ? ` (${inv.invoice_number})` : ''}.`
+                        : 'Saved for your review.'
+                );
+                setFile(null);
+            }
+        } catch (err: unknown) {
+            const detail = (err as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
+            setError(typeof detail === 'string' ? detail : 'Extraction failed. Please try again.');
         } finally {
             setUploading(false);
         }
@@ -78,27 +122,32 @@ export default function DataIngestion() {
     };
 
     const addTransaction = () => {
-        setTransactions(prev => [...prev, { date: new Date().toISOString().split('T')[0], description: '', amount: 0 }]);
+        setTransactions(prev => [...prev, { date: new Date().toISOString().split('T')[0], description: '', amount: 0, direction: 'outflow' }]);
     };
 
     const confirmAndSave = async () => {
+        if (businessId == null) {
+            setError('Please sign in before saving entries.');
+            return;
+        }
         setSaving(true);
         setError(null);
         try {
-            const res = await fetch('http://localhost:8000/upload/confirm', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ business_id: 1, transactions })
-            });
-            if (!res.ok) throw new Error(`Save failed: ${res.statusText}`);
+            const payload = {
+                transactions: transactions.map(t => ({
+                    direction: t.direction === 'inflow' ? 'inflow' : 'outflow',
+                    amount: Number(t.amount) || 0,
+                    date: t.date,
+                    description: t.description,
+                    category: 'other',
+                })),
+            };
+            await API.post('/upload/confirm', payload);
             setSavedCount(transactions.length);
-            setTransactions([]);
-            setFile(null);
-        } catch (err: any) {
-            console.warn("Save failed, simulating success for demo.");
-            setSavedCount(transactions.length);
-            setTransactions([]);
-            setFile(null);
+            reset();
+        } catch (err: unknown) {
+            const detail = (err as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
+            setError(typeof detail === 'string' ? detail : "Couldn't save these entries. Please try again.");
         } finally {
             setSaving(false);
         }
@@ -119,7 +168,7 @@ export default function DataIngestion() {
                     return (
                         <button
                             key={tab.key}
-                            onClick={() => { setActiveTab(tab.key); setFile(null); setTransactions([]); setError(null); setSavedCount(null); }}
+                            onClick={() => { setActiveTab(tab.key); reset(); setError(null); setSavedCount(null); }}
                             className={`flex-1 flex items-center justify-center gap-2.5 px-4 py-4 text-sm font-semibold transition-colors border-b-2 -mb-px ${
                                 isActive
                                     ? 'border-brand text-brand bg-brand/5'
@@ -146,11 +195,26 @@ export default function DataIngestion() {
                     </div>
                 )}
 
+                {/* Pending-review note (image flow) */}
+                {pendingReviewNote && (
+                    <div className="mb-6 p-4 rounded-xl bg-haldi/10 border border-haldi/30 flex items-start gap-3">
+                        <CheckCircle2 size={18} className="text-haldi flex-shrink-0 mt-0.5" />
+                        <div>
+                            <p className="text-sm font-semibold text-ink">Bill captured</p>
+                            <p className="text-xs text-ink-soft mt-0.5">
+                                {pendingReviewNote} Find it under{' '}
+                                <a href="/bills" className="font-semibold text-brand hover:underline">Bills to Review</a>{' '}
+                                to confirm it.
+                            </p>
+                        </div>
+                    </div>
+                )}
+
                 {/* Error state */}
                 {error && (
-                    <div className="mb-6 p-4 rounded-lg bg-brand/5 border border-brand/20 flex items-center gap-3">
-                        <AlertTriangle size={18} className="text-brand flex-shrink-0" />
-                        <p className="text-sm font-medium text-brand">{error}</p>
+                    <div className="mb-6 p-4 rounded-xl bg-danger/5 border border-danger/25 flex items-start gap-3">
+                        <AlertTriangle size={18} className="text-danger flex-shrink-0 mt-0.5" />
+                        <p className="text-sm font-medium text-danger">{error}</p>
                     </div>
                 )}
 
@@ -172,7 +236,7 @@ export default function DataIngestion() {
                                 ref={fileInputRef}
                                 type="file"
                                 className="hidden"
-                                accept={activeTab === 'document' ? '.pdf,.csv,.xlsx,.xls,.txt' : 'image/*'}
+                                accept={activeTab === 'document' ? '.pdf,.csv,.txt' : 'image/*'}
                                 onChange={(e) => e.target.files?.[0] && handleFileSelect(e.target.files[0])}
                             />
                             <div className="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-paper-2 mb-3">
@@ -189,7 +253,7 @@ export default function DataIngestion() {
                                         Drop your {activeTab === 'document' ? 'document' : 'receipt photo'} here
                                     </p>
                                     <p className="text-xs text-ink-faint mt-1">
-                                        or click to browse — {activeTab === 'document' ? 'PDF, CSV, Excel' : 'JPG, PNG, HEIC'}
+                                        or click to browse — {activeTab === 'document' ? 'PDF, CSV, TXT' : 'JPG, PNG'}
                                     </p>
                                 </div>
                             )}
@@ -197,9 +261,9 @@ export default function DataIngestion() {
 
                         {file && (
                             <div className="mt-4 flex justify-end">
-                                <PrimaryButton onClick={handleUpload} disabled={uploading}>
+                                <PrimaryButton onClick={handleUpload} disabled={uploading || !ready}>
                                     {uploading ? <Loader2 size={15} className="animate-spin" /> : <Upload size={15} />}
-                                    {uploading ? 'Extracting…' : 'Extract Transactions'}
+                                    {uploading ? 'Extracting…' : activeTab === 'document' ? 'Extract Transactions' : 'Capture Bill'}
                                 </PrimaryButton>
                             </div>
                         )}
@@ -211,7 +275,7 @@ export default function DataIngestion() {
                     <div className="space-y-4">
                         <div className="flex items-center justify-between">
                             <SectionLabel>Review Extracted Entries</SectionLabel>
-                            <Stamp tone="amber">{transactions.length} found</Stamp>
+                            <Stamp tone="warn">{transactions.length} found</Stamp>
                         </div>
 
                         <div className="space-y-2">
@@ -223,6 +287,15 @@ export default function DataIngestion() {
                                         onChange={(e) => updateTransaction(idx, 'date', e.target.value)}
                                         className={`${inputCls} sm:w-36 text-xs`}
                                     />
+                                    <select
+                                        value={txn.direction ?? 'outflow'}
+                                        onChange={(e) => updateTransaction(idx, 'direction', e.target.value)}
+                                        className={`${inputCls} sm:w-28 text-xs`}
+                                        aria-label="Direction"
+                                    >
+                                        <option value="outflow">Money out</option>
+                                        <option value="inflow">Money in</option>
+                                    </select>
                                     <input
                                         type="text"
                                         value={txn.description}
@@ -256,7 +329,7 @@ export default function DataIngestion() {
                                 Add Row
                             </GhostButton>
                             <div className="flex gap-2">
-                                <GhostButton onClick={() => { setTransactions([]); setFile(null); }}>
+                                <GhostButton onClick={() => reset()}>
                                     Discard
                                 </GhostButton>
                                 <PrimaryButton onClick={confirmAndSave} disabled={saving}>

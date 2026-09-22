@@ -1,6 +1,10 @@
 import json
 from typing import Dict
+
 from utils.llm import generate_content
+from utils.logger import get_logger
+
+logger = get_logger(__name__)
 
 REMINDER_PROMPT = """
 You are a helpful assistant for a small business owner.
@@ -49,19 +53,18 @@ def _fallback_template(context: Dict) -> Dict:
     return {"message": msg}
 
 
-def generate_payment_reminder(context: Dict) -> Dict:
+def generate_payment_reminder(context: Dict, cache_ttl: int = None) -> Dict:
     """
-    Generates a payment reminder message.
-    Tries Grok (via utils.llm) first, then falls back to a local template.
+    Generates a payment reminder message via the multi-provider LLM router,
+    falling back to a local template when every provider fails.
     """
     content = json.dumps(context, indent=2)
 
-    # 1. Try Grok
-    result = generate_content(REMINDER_PROMPT, content, task_type="simple")
+    result = generate_content(REMINDER_PROMPT, content, task_type="simple",
+                              cache_ttl=cache_ttl, cache_ns="reminder")
 
-    # 2. If Grok failed / empty message → fallback template
     if not result or not result.get("message") or "error" in result:
-        print(f"[REMINDER] Grok failed or returned error, using fallback. Result: {result}")
+        logger.warning("LLM reminder generation failed; using fallback template.")
         return _fallback_template(context)
 
     return result

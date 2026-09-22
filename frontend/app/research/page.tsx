@@ -4,9 +4,9 @@ import React, { useState } from 'react';
 import { API } from '../../lib/api';
 import {
     Search, Globe, TrendingUp, AlertTriangle, FileText, ExternalLink,
-    ChevronDown, ChevronUp, Target, Users, Lightbulb, RefreshCw, Loader2
+    ChevronDown, ChevronUp, Target, Users, Lightbulb, Loader2
 } from 'lucide-react';
-import { PageHeader, Stamp, SectionLabel, PrimaryButton } from '../../components/ui';
+import { PageHeader, Stamp, SectionLabel, PrimaryButton, EmptyState } from '../../components/ui';
 import { useBusiness } from '../../lib/useBusiness';
 
 interface MarketInsight {
@@ -83,18 +83,18 @@ const MOCK_REPORT: ResearchReport = {
     scraping_errors: []
 };
 
-const CATEGORY_CONFIG: Record<string, { label: string; stamp: 'neel' | 'green' | 'red' | 'amber' | 'ink'; icon: React.ElementType }> = {
-    trend: { label: 'Trend', stamp: 'neel', icon: TrendingUp },
-    opportunity: { label: 'Opportunity', stamp: 'green', icon: Target },
-    threat: { label: 'Threat', stamp: 'red', icon: AlertTriangle },
-    regulation: { label: 'Regulation', stamp: 'amber', icon: FileText },
-    scheme: { label: 'Scheme', stamp: 'ink', icon: Lightbulb },
+const CATEGORY_CONFIG: Record<string, { label: string; stamp: 'info' | 'good' | 'attention' | 'warn' | 'neutral'; icon: React.ElementType }> = {
+    trend: { label: 'Trend', stamp: 'info', icon: TrendingUp },
+    opportunity: { label: 'Opportunity', stamp: 'good', icon: Target },
+    threat: { label: 'Warning', stamp: 'attention', icon: AlertTriangle },
+    regulation: { label: 'New Rule', stamp: 'warn', icon: FileText },
+    scheme: { label: 'Scheme', stamp: 'neutral', icon: Lightbulb },
 };
 
 const RELEVANCE_CONFIG: Record<string, { label: string; cls: string }> = {
-    high: { label: 'High relevance', cls: 'text-brand' },
-    medium: { label: 'Medium relevance', cls: 'text-haldi' },
-    low: { label: 'Low relevance', cls: 'text-mehndi' },
+    high: { label: 'Very relevant', cls: 'text-ink font-bold' },
+    medium: { label: 'Worth a look', cls: 'text-haldi' },
+    low: { label: 'Might help', cls: 'text-ink-faint' },
 };
 
 export default function ResearchPage() {
@@ -116,7 +116,7 @@ export default function ResearchPage() {
             } else {
                 setReport(MOCK_REPORT);
             }
-        } catch (err) {
+        } catch {
             console.warn("Research failed, using mock data for demo.");
             setReport(MOCK_REPORT);
         } finally {
@@ -133,50 +133,43 @@ export default function ResearchPage() {
     return (
         <div>
             <PageHeader
-                title="Market Research"
-                hindi="खोज"
-                subtitle="Your munshi scans the bazaar — trends, schemes, threats, and openings for your business."
+                title="Market News"
+                hindi="बाज़ार"
+                subtitle="What's happening outside your shop that could help or hurt your business — trends, government schemes, and warnings, in plain words."
             >
                 <PrimaryButton onClick={runResearch} disabled={loading || businessId == null}>
                     {loading ? <Loader2 size={15} className="animate-spin" /> : <Search size={15} />}
-                    {loading ? 'Scanning…' : 'Run Research'}
+                    {loading ? 'Scanning…' : 'Check the market'}
                 </PrimaryButton>
             </PageHeader>
 
             {error && (
-                <div className="mb-6 p-4 rounded-lg bg-brand/5 border border-brand/20 text-brand text-sm font-medium flex items-center gap-2">
+                <div className="mb-6 p-4 rounded-xl bg-danger/5 border border-danger/25 text-danger text-sm font-medium flex items-center gap-2">
                     <AlertTriangle size={16} />
                     {error}
                 </div>
             )}
 
             {loading && (
-                <div className="ledger-card p-16 text-center">
+                <div className="card p-16 text-center fade-up">
                     <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-neel/10 mb-5 relative">
                         <Globe size={28} className="text-neel animate-pulse" />
                         <div className="absolute inset-0 rounded-full border-2 border-neel/30 border-t-neel animate-spin" />
                     </div>
                     <h3 className="font-display text-xl font-semibold text-ink mb-2">Scanning the bazaar…</h3>
                     <p className="text-sm text-ink-faint max-w-md mx-auto">
-                        Reading industry reports, government schemes, and market signals. This can take up to two minutes.
+                        Reading industry news, government schemes, and market signals. This can take up to two minutes.
                     </p>
                 </div>
             )}
 
             {!loading && !report && (
-                <div className="ledger-card border-dashed p-16 text-center">
-                    <div className="inline-flex items-center justify-center w-14 h-14 rounded-xl bg-neel/10 mb-4">
-                        <Search size={24} className="text-neel" />
-                    </div>
-                    <h3 className="font-display text-xl font-semibold text-ink mb-1.5">No research yet</h3>
-                    <p className="text-sm text-ink-faint max-w-sm mx-auto mb-6">
-                        Run a research scan to get market intelligence tailored to your business.
-                    </p>
-                    <PrimaryButton onClick={runResearch}>
-                        <Search size={15} />
-                        Start Scanning
-                    </PrimaryButton>
-                </div>
+                <EmptyState
+                    icon={Search}
+                    title="No market news yet"
+                    description="Run a scan and Verity will look for trends, schemes and risks that matter to a business like yours."
+                    action={<PrimaryButton onClick={runResearch}><Search size={15} /> Check the market</PrimaryButton>}
+                />
             )}
 
             {!loading && report && (
@@ -208,7 +201,7 @@ export default function ResearchPage() {
                             <div className="flex flex-wrap gap-2">
                                 {report.queries_used.map((q, i) => (
                                     <span key={i} className="px-3 py-1.5 rounded-full bg-paper-2 border border-rule text-xs text-ink-soft font-medium">
-                                        "{q}"
+                                        &ldquo;{q}&rdquo;
                                     </span>
                                 ))}
                             </div>

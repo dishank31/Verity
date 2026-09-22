@@ -19,11 +19,11 @@ export interface AuthBusiness {
     id: number;
     business_uid: string;
     name: string;
-    owner_name?: string;
-    business_type?: string;
-    industry?: string;
-    city?: string;
-    state?: string;
+    owner_name?: string | null;
+    business_type?: string | null;
+    industry?: string | null;
+    city?: string | null;
+    state?: string | null;
     verification_status: string;
 }
 

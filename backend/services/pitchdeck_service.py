@@ -1,6 +1,6 @@
 # backend/services/pitchdeck_service.py
 from typing import Dict
-from datetime import datetime
+from datetime import datetime, timezone
 from sqlmodel import Session, select
 from models.business import Business
 from models.transaction import Transaction
@@ -14,15 +14,11 @@ def compute_business_metrics(session: Session, business_id: int) -> Dict:
     if not business:
         raise ValueError("Business not found")
 
-    now = datetime.utcnow()
-    # last 3 full months metrics (simple)
-    month = now.month
-    year = now.year
-
     def month_key(y, m):
         return f"{y}-{m:02d}"
 
     monthly_revenue = {}
+    monthly_outflow = {}
     total_inflow_last_3m = 0.0
     total_outflow_last_3m = 0.0
 
@@ -34,6 +30,8 @@ def compute_business_metrics(session: Session, business_id: int) -> Dict:
         key = month_key(t.date.year, t.date.month)
         if t.direction == "inflow":
             monthly_revenue[key] = monthly_revenue.get(key, 0.0) + t.amount
+        elif t.direction == "outflow":
+            monthly_outflow[key] = monthly_outflow.get(key, 0.0) + t.amount
 
     # A better way to calculate total inflow/outflow last 3 months
     last_keys = sorted(list(set(month_key(t.date.year, t.date.month) for t in txs)))[-3:]
@@ -52,13 +50,26 @@ def compute_business_metrics(session: Session, business_id: int) -> Dict:
         if prev > 0:
             revenue_growth_percent = (last - prev) / prev * 100
 
-    # overdue invoices
+    # Overdue receivables: confirmed inflow invoices past their due date that
+    # haven't been paid (the legacy `status == "overdue"` value is honoured too).
+    now_utc = datetime.now(timezone.utc)
     stmt_inv = select(Invoice).where(
         Invoice.business_id == business_id,
-        Invoice.status == "overdue",
+        Invoice.direction == "inflow",
+        Invoice.status != "rejected",
     )
-    overdue_invoices = session.exec(stmt_inv).all()
-    overdue_amount = sum(i.amount for i in overdue_invoices)
+    overdue_amount = 0.0
+    for inv in session.exec(stmt_inv).all():
+        if inv.payment_status == "paid":
+            continue
+        due = inv.due_date
+        if due is None:
+            continue
+        if due.tzinfo is None:
+            due = due.replace(tzinfo=timezone.utc)
+        is_overdue = now_utc > due or inv.status == "overdue" or inv.payment_status == "overdue"
+        if is_overdue:
+            overdue_amount += inv.total_amount
 
     metrics = {
         "business_id": business.id,
@@ -66,6 +77,7 @@ def compute_business_metrics(session: Session, business_id: int) -> Dict:
         "industry": getattr(business, "industry", None),
         "location": getattr(business, "location", None),
         "monthly_revenue": monthly_revenue,
+        "monthly_outflow": monthly_outflow,
         "total_inflow_last_3m": total_inflow_last_3m,
         "total_outflow_last_3m": total_outflow_last_3m,
         "revenue_growth_percent": revenue_growth_percent,
@@ -75,7 +87,26 @@ def compute_business_metrics(session: Session, business_id: int) -> Dict:
     return metrics
 
 
-def create_pitchdeck(session: Session, business_id: int) -> Dict:
-    metrics = compute_business_metrics(session, business_id)
-    deck = generate_pitchdeck_outline(metrics)
-    return deck
+def create_pitchdeck(session: Session, business_id: int, refresh: bool = False) -> Dict:
+    """Investor deck for a business.
+
+    Decks are cached for ~24h (day-bucketed) because nothing about them needs
+    to be real-time. Pass refresh=True to force regeneration.
+    """
+    from services.ai_cache import make_key, cache_get, cache_put, single_flight, day_bucket
+
+    key = make_key("pitchdeck", business_id, day_bucket(24))
+    if not refresh:
+        cached = cache_get(None, key, allow_stale=True)
+        if cached is not None:
+            return cached
+
+    def produce():
+        metrics = compute_business_metrics(session, business_id)
+        deck = generate_pitchdeck_outline(metrics)
+        if isinstance(deck, dict) and "error" not in deck:
+            cache_put(None, key, "pitchdeck", deck, ttl_seconds=24 * 3600,
+                      business_id=business_id)
+        return deck
+
+    return single_flight(key, produce, wait_timeout=60)

@@ -43,11 +43,14 @@ Robustly extract invoice header fields. Extract line items when possible. Handle
 Return ONLY JSON.
 """
 
-def parse_transaction_with_ai(raw_text: str) -> Dict[str, Any]:
+def parse_transaction_with_ai(raw_text: str, cache_ttl: int = None) -> Dict[str, Any]:
     """
     Parses raw text into a structured transaction using LLM.
+    cache_ttl: optional short TTL for preview-style calls so retries of the
+    same message don't re-spend quota. Ledger-writing paths leave this off.
     """
-    result = generate_content(TRANSACTION_PARSER_PROMPT, raw_text, task_type="parsing")
+    result = generate_content(TRANSACTION_PARSER_PROMPT, raw_text,
+                              task_type="parsing", cache_ttl=cache_ttl)
     
     # Fallback if empty or error
     if not result or "error" in result:
@@ -64,11 +67,13 @@ def parse_transaction_with_ai(raw_text: str) -> Dict[str, Any]:
         }
     return result
 
-def parse_invoice_with_ai(ocr_text: str) -> Dict[str, Any]:
+def parse_invoice_with_ai(ocr_text: str, cache_ttl: int = None) -> Dict[str, Any]:
     """
     Parses OCR text into structured invoice data using LLM.
     """
-    result = generate_content(INVOICE_PARSER_PROMPT, ocr_text, task_type="parsing")
+    result = generate_content(INVOICE_PARSER_PROMPT, ocr_text,
+                              task_type="parsing", cache_ttl=cache_ttl,
+                              cache_ns="invoice_parse")
     if not result or "error" in result:
         return {"error": result.get("error", "Failed to parse invoice")}
     return result

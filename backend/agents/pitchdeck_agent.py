@@ -29,6 +29,13 @@ Guidelines:
 - Return ONLY JSON, no commentary.
 """
 
+def _growth_bullet(value) -> str:
+    """None-safe revenue growth bullet (growth is None when there's no prior month)."""
+    if value is None:
+        return "Revenue growth data not available yet."
+    return f"Revenue Growth: {value:.1f}% MoM"
+
+
 def generate_pitchdeck_outline(metrics: Dict) -> Dict:
     """
     Generates a pitch deck outline.
@@ -54,8 +61,8 @@ def generate_pitchdeck_outline(metrics: Dict) -> Dict:
                 {
                     "title": "Financial Highlights",
                     "bullets": [
-                        f"Total Inflow (Last 3M): ₹{metrics.get('total_inflow_last_3m', 0):,.2f}",
-                        f"Revenue Growth: {metrics.get('revenue_growth_percent', 0):.1f}% MoM",
+                        f"Total Inflow (Last 3M): ₹{metrics.get('total_inflow_last_3m') or 0:,.2f}",
+                        _growth_bullet(metrics.get("revenue_growth_percent")),
                         "Healthy cashflow management with controlled expenses."
                     ]
                 },

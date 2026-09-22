@@ -116,7 +116,17 @@ API.interceptors.response.use(
 export async function restoreSession(): Promise<{
     access_token: string;
     user: { email: string; phone?: string; is_verified: boolean };
-    business: { business_uid: string; name: string; verification_status: string };
+    business: {
+        id: number;
+        business_uid: string;
+        name: string;
+        owner_name?: string | null;
+        business_type?: string | null;
+        industry?: string | null;
+        city?: string | null;
+        state?: string | null;
+        verification_status: string;
+    };
 } | null> {
     try {
         const resp = await axios.post(

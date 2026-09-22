@@ -1,7 +1,16 @@
+export interface MonthlyFlow {
+    month: string;
+    label: string;
+    inflow: number;
+    outflow: number;
+}
+
 export interface CashflowSummary {
     total_inflow: number;
     total_outflow: number;
     net_balance: number;
+    monthly_in: MonthlyFlow[];
+    overdue_amount: number;
 }
 
 export interface Insight {

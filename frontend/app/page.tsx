@@ -1,367 +1,425 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from 'react';
-import gsap from 'gsap';
-import { API } from '../lib/api';
-import { CashflowSummary, Insight, ForecastResponse, normalizeInsights } from '../types';
+import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
 import {
-    TrendingUp, TrendingDown, ArrowRight, Wallet, ArrowDownToLine, ArrowUpFromLine,
-    RefreshCw, Sparkles, Minus
+    BookOpen, ArrowRight, Camera, BellRing, LineChart, CheckCircle2,
+    ShieldCheck, Languages, Smartphone, CheckCheck, Receipt,
+    Sunrise, Presentation, Lock,
 } from 'lucide-react';
-import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
-import DataIngestion from '../components/DataIngestion';
-import { PageHeader, SectionLabel, Stamp, formatINR, GhostButton } from '../components/ui';
+import { formatINR } from '../components/ui';
 import { useAuth } from '../lib/auth';
-import { useRouter } from 'next/navigation';
 
-// Mock data for the chart
-const chartData = [
-    { month: 'Jan', inflow: 420000, outflow: 380000 },
-    { month: 'Feb', inflow: 380000, outflow: 390000 },
-    { month: 'Mar', inflow: 550000, outflow: 410000 },
-    { month: 'Apr', inflow: 480000, outflow: 350000 },
-    { month: 'May', inflow: 510000, outflow: 460000 },
-    { month: 'Jun', inflow: 640000, outflow: 430000 },
+/* The landing page answers one question fast: "What is Verity, and is it for me?" */
+
+const steps = [
+    {
+        icon: Camera,
+        title: 'Capture',
+        hindi: 'दर्ज करो',
+        body: 'Snap a photo of a bill or paste a payment message. Verity reads it and records it correctly — no typing, no accounting knowledge needed.',
+    },
+    {
+        icon: BellRing,
+        title: 'Remember',
+        hindi: 'याद रखो',
+        body: 'Verity keeps track of who owes you and what you owe. One tap sends a polite WhatsApp reminder in your customer\u2019s language.',
+    },
+    {
+        icon: LineChart,
+        title: 'Understand',
+        hindi: 'समझो',
+        body: 'Every morning, see your money situation in plain words — what came in, what went out, and the one thing that needs you today.',
+    },
 ];
 
-const CustomTooltip = ({ active, payload, label }: any) => {
-    if (active && payload && payload.length) {
-        return (
-            <div className="ledger-card px-4 py-3">
-                <p className="text-xs font-bold uppercase tracking-wider text-ink-faint mb-2">{label}</p>
-                <div className="space-y-1">
-                    <p className="text-xs font-semibold text-mehndi flex items-center gap-2 tnum">
-                        <span className="w-2 h-2 rounded-full bg-mehndi" />
-                        Inflow {formatINR(payload[0].value)}
-                    </p>
-                    <p className="text-xs font-semibold text-brand flex items-center gap-2 tnum">
-                        <span className="w-2 h-2 rounded-full bg-brand" />
-                        Outflow {formatINR(payload[1].value)}
-                    </p>
-                </div>
-            </div>
-        );
-    }
-    return null;
-};
+const reassurances = [
+    'No accounting words',
+    'Works on any phone',
+    'Private & secure',
+];
 
-export default function DashboardPage() {
-    const router = useRouter();
-    const { user, business, loading: authLoading, isAuthenticated } = useAuth();
-    const businessId = business?.id ?? null;
-    const [loading, setLoading] = useState(false);
+export default function LandingPage() {
+    const { isAuthenticated, loading } = useAuth();
     const [mounted, setMounted] = useState(false);
-    const [todayLabel, setTodayLabel] = useState('');
 
-    useEffect(() => {
-        setMounted(true);
-        setTodayLabel(new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' }));
-    }, []);
-
-    // Auth guard: send unauthenticated users to login (like a real deployed site).
-    useEffect(() => {
-        if (!authLoading && !isAuthenticated) {
-            router.replace('/login');
-        }
-    }, [authLoading, isAuthenticated, router]);
-
-    const [cashflow, setCashflow] = useState<CashflowSummary | null>(null);
-    const [insights, setInsights] = useState<Insight[]>([]);
-    const [forecast, setForecast] = useState<ForecastResponse | null>(null);
-
-    const heroRef = useRef<HTMLDivElement>(null);
-    const metricsRef = useRef<HTMLDivElement>(null);
-    const chartRef = useRef<HTMLDivElement>(null);
-    const bottomRef = useRef<HTMLDivElement>(null);
-
-    const loadData = async () => {
-        if (businessId == null) return;
-        setLoading(true);
-        try {
-            const [cfRes, insRes, fcRes] = await Promise.allSettled([
-                API.get(`/cashflow/summary/${businessId}`),
-                API.get(`/insights/${businessId}`),
-                API.get(`/forecast/${businessId}`)
-            ]);
-
-            if (cfRes.status === 'fulfilled') {
-                setCashflow(cfRes.value.data);
-            } else {
-                setCashflow({ total_inflow: 1250000, total_outflow: 850000, net_balance: 400000 });
-            }
-
-            if (insRes.status === 'fulfilled') {
-                setInsights(normalizeInsights(insRes.value.data.insights));
-            } else {
-                setInsights([
-                    { type: "Risk", severity: "high", title: "Late Payment Trend", description: "Customer 'TechCorp' has delayed payments for 3 consecutive months.", call_to_action: "Send Reminder" },
-                    { type: "Optimization", severity: "medium", title: "Recurring Expense Increase", description: "Software subscription costs have risen by 15% this quarter.", call_to_action: "Review Subscriptions" },
-                    { type: "Opportunity", severity: "low", title: "Surplus Cash", description: "You have excess liquidity that could be invested in short-term liquid funds.", call_to_action: "View Options" }
-                ]);
-            }
-
-            if (fcRes.status === 'fulfilled') {
-                setForecast(fcRes.value.data);
-            } else {
-                setForecast({
-                    summary: "Cashflow is projected to remain healthy for the next quarter, driven by seasonal sales uptake.",
-                    trend: "improving",
-                    recommendations: ["Stock up inventory for upcoming festival season", "Negotiate early payment discounts with top vendors"]
-                });
-            }
-        } catch (error) {
-            console.error("Error loading dashboard data", error);
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    // Run entrance animations once on mount.
-    useEffect(() => {
-        const tl = gsap.timeline({ defaults: { ease: "power2.out" } });
-        if (heroRef.current) tl.fromTo(heroRef.current.children, { y: 24, opacity: 0 }, { y: 0, opacity: 1, duration: 0.7, stagger: 0.08 });
-        if (metricsRef.current) tl.fromTo(metricsRef.current.children, { y: 18, opacity: 0 }, { y: 0, opacity: 1, duration: 0.55, stagger: 0.08 }, "-=0.35");
-        if (chartRef.current) tl.fromTo(chartRef.current, { y: 18, opacity: 0 }, { y: 0, opacity: 1, duration: 0.55 }, "-=0.25");
-        if (bottomRef.current) tl.fromTo(bottomRef.current.children, { y: 18, opacity: 0 }, { y: 0, opacity: 1, duration: 0.55, stagger: 0.08 }, "-=0.2");
-    }, []);
-
-    // Load data whenever the authenticated business is known.
-    useEffect(() => {
-        if (businessId != null) loadData();
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [businessId]);
-
-    const trendConfig = (trend?: string) => {
-        if (trend === 'improving') return { icon: TrendingUp, cls: 'text-mehndi', label: 'Improving' };
-        if (trend === 'declining') return { icon: TrendingDown, cls: 'text-brand', label: 'Declining' };
-        return { icon: Minus, cls: 'text-haldi', label: 'Stable' };
-    };
-    const fc = trendConfig(forecast?.trend);
-    const TrendIcon = fc.icon;
-
-    // While checking auth (or redirecting), render nothing to avoid flashing the dashboard.
-    if (authLoading || !isAuthenticated) {
-        return (
-            <div className="min-h-[50vh] flex items-center justify-center">
-                <RefreshCw size={22} className="animate-spin text-ink-faint" />
-            </div>
-        );
-    }
+    useEffect(() => setMounted(true), []);
 
     return (
-        <div className="space-y-10">
-            {/* ===== HERO — the signature moment ===== */}
-            <div ref={heroRef}>
-                <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-                    <div>
-                        <div className="flex items-center gap-3 mb-2">
-                            <Stamp tone="red">Munshi's Note</Stamp>
-                            {mounted && <span className="text-xs text-ink-faint">{todayLabel}</span>}
-                        </div>
-                        <h1 className="font-display text-4xl sm:text-5xl font-semibold tracking-tight text-ink leading-[1.05]">
-                            Namaste, <span className="italic text-brand">{business?.owner_name?.split(' ')[0] || business?.name || 'there'}.</span>
-                        </h1>
-                        <p className="text-ink-soft mt-3 max-w-xl text-[15px] leading-relaxed">
-                            Your ledger is balanced and your cash is being watched. Here's what your
-                            munshi found in the books today.
-                        </p>
-                    </div>
-                    <div className="flex items-center gap-3 flex-shrink-0">
-                        <GhostButton onClick={loadData} disabled={loading || businessId == null}>
-                            <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
-                            {loading ? 'Refreshing' : 'Refresh'}
-                        </GhostButton>
-                    </div>
-                </div>
-                <div className="tear-line mt-6" />
-            </div>
-
-            {/* ===== THE ONE NUMBER ===== */}
-            <div className="ledger-card ledger-margin relative overflow-hidden">
-                <div className="pl-12 pr-6 py-7 sm:py-8 flex flex-col sm:flex-row sm:items-center justify-between gap-6">
-                    <div>
-                        <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-ink-faint mb-2">
-                            Net Cash Position
-                        </p>
-                        <div className="flex items-baseline gap-3 flex-wrap">
-                            <span className="font-display text-5xl sm:text-6xl font-semibold tracking-tight text-ink tnum">
-                                {cashflow ? formatINR(cashflow.net_balance) : '₹ —'}
-                            </span>
-                            {forecast && (
-                                <span className={`inline-flex items-center gap-1.5 text-sm font-semibold ${fc.cls}`}>
-                                    <TrendIcon size={16} />
-                                    {fc.label}
-                                </span>
-                            )}
-                        </div>
-                        <p className="text-sm text-ink-soft mt-2">
-                            {forecast ? forecast.summary : 'Load data to see your cash position.'}
-                        </p>
-                    </div>
-                    <div className="flex-shrink-0 self-start sm:self-center">
-                        <div className="w-16 h-16 rounded-full border-2 border-mehndi/40 bg-mehndi/10 flex items-center justify-center rotate-[-4deg]">
-                            <Wallet size={26} className="text-mehndi" />
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            {/* ===== INFLOW / OUTFLOW ===== */}
-            <div ref={metricsRef} className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-                <div className="ledger-card p-6 flex items-start justify-between">
-                    <div>
-                        <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-ink-faint mb-1.5">Total Inflow</p>
-                        <h3 className="font-display text-3xl font-semibold text-mehndi tnum">
-                            {cashflow ? formatINR(cashflow.total_inflow) : '₹ —'}
-                        </h3>
-                        <p className="text-xs text-ink-faint mt-2 flex items-center gap-1.5">
-                            <ArrowDownToLine size={13} className="text-mehndi" /> Money coming in
-                        </p>
-                    </div>
-                    <Stamp tone="green">Jama</Stamp>
-                </div>
-
-                <div className="ledger-card p-6 flex items-start justify-between">
-                    <div>
-                        <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-ink-faint mb-1.5">Total Outflow</p>
-                        <h3 className="font-display text-3xl font-semibold text-brand tnum">
-                            {cashflow ? formatINR(cashflow.total_outflow) : '₹ —'}
-                        </h3>
-                        <p className="text-xs text-ink-faint mt-2 flex items-center gap-1.5">
-                            <ArrowUpFromLine size={13} className="text-brand" /> Money going out
-                        </p>
-                    </div>
-                    <Stamp tone="red">Kharcha</Stamp>
-                </div>
-            </div>
-
-            {/* ===== CASHFLOW CHART ===== */}
-            <div ref={chartRef} className="ledger-card p-6">
-                <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
-                    <div className="flex items-center gap-3">
-                        <span className="w-9 h-9 rounded-lg bg-neel/10 text-neel flex items-center justify-center">
-                            <TrendingUp size={18} />
+        <div className="min-h-screen flex flex-col">
+            {/* Header */}
+            <header className="sticky top-0 z-40 bg-paper/85 backdrop-blur-md border-b border-rule">
+                <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+                    <Link href="/" className="flex items-center gap-2.5">
+                        <span className="w-9 h-9 rounded-xl bg-brand flex items-center justify-center shadow-md shadow-brand/25">
+                            <BookOpen size={18} className="text-white" strokeWidth={2.2} />
                         </span>
-                        <div>
-                            <h3 className="font-display text-xl font-semibold text-ink">Cashflow Trend</h3>
-                            <p className="text-xs text-ink-faint">Inflow vs outflow, month by month</p>
-                        </div>
-                    </div>
-                    <div className="flex items-center gap-4 text-xs font-semibold">
-                        <span className="flex items-center gap-1.5 text-ink-soft"><span className="w-2.5 h-2.5 rounded-full bg-mehndi" /> Inflow</span>
-                        <span className="flex items-center gap-1.5 text-ink-soft"><span className="w-2.5 h-2.5 rounded-full bg-brand" /> Outflow</span>
-                    </div>
-                </div>
-
-                <div className="h-[300px] w-full">
-                    {!mounted ? (
-                        <div className="h-full w-full flex items-center justify-center text-ink-faint animate-pulse text-sm">Drawing the ledger…</div>
-                    ) : (
-                        <ResponsiveContainer width="100%" height={300} minWidth={0}>
-                            <AreaChart data={chartData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
-                                <defs>
-                                    <linearGradient id="colorInflow" x1="0" y1="0" x2="0" y2="1">
-                                        <stop offset="5%" stopColor="#3f7a4e" stopOpacity={0.28} />
-                                        <stop offset="95%" stopColor="#3f7a4e" stopOpacity={0} />
-                                    </linearGradient>
-                                    <linearGradient id="colorOutflow" x1="0" y1="0" x2="0" y2="1">
-                                        <stop offset="5%" stopColor="#b23a2f" stopOpacity={0.28} />
-                                        <stop offset="95%" stopColor="#b23a2f" stopOpacity={0} />
-                                    </linearGradient>
-                                </defs>
-                                <CartesianGrid strokeDasharray="2 4" vertical={false} stroke="var(--rule)" />
-                                <XAxis dataKey="month" axisLine={false} tickLine={false} tick={{ fill: 'var(--ink-faint)', fontSize: 12 }} dy={10} />
-                                <YAxis axisLine={false} tickLine={false} tick={{ fill: 'var(--ink-faint)', fontSize: 12 }} tickFormatter={(v) => `${(v / 1000).toFixed(0)}k`} />
-                                <Tooltip content={<CustomTooltip />} cursor={{ stroke: 'var(--rule-strong)', strokeWidth: 1, strokeDasharray: '4 4' }} />
-                                <Area type="monotone" dataKey="inflow" stroke="#3f7a4e" fillOpacity={1} fill="url(#colorInflow)" strokeWidth={2.5} animationDuration={1400} />
-                                <Area type="monotone" dataKey="outflow" stroke="#b23a2f" fillOpacity={1} fill="url(#colorOutflow)" strokeWidth={2.5} animationDuration={1400} />
-                            </AreaChart>
-                        </ResponsiveContainer>
-                    )}
-                </div>
-            </div>
-
-            {/* ===== FORECAST + INSIGHTS ===== */}
-            <div ref={bottomRef} className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                {/* Forecast */}
-                <div className="ledger-card p-6">
-                    <div className="flex items-center gap-3 mb-5">
-                        <span className="w-9 h-9 rounded-lg bg-haldi/10 text-haldi flex items-center justify-center">
-                            <Sparkles size={18} />
+                        <span className="font-display text-2xl font-semibold tracking-tight text-ink">Verity</span>
+                        <span className="hidden lg:block text-[10px] uppercase tracking-[0.18em] text-ink-faint font-semibold mt-1">
+                            Digital Munshi
                         </span>
-                        <div>
-                            <h3 className="font-display text-xl font-semibold text-ink">Munshi's Forecast</h3>
-                            <p className="text-xs text-ink-faint">What the next quarter looks like</p>
-                        </div>
+                    </Link>
+                    <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-ink-soft">
+                        <a href="#how" className="hover:text-ink transition-colors">How it works</a>
+                        <a href="#what" className="hover:text-ink transition-colors">What you get</a>
+                        <a href="#security" className="hover:text-ink transition-colors">Security</a>
+                    </nav>
+                    <div className="flex items-center gap-2 sm:gap-3">
+                        {mounted && !loading && isAuthenticated && (
+                            <Link href="/home" className="text-sm font-semibold text-brand hover:text-brand-strong px-3 py-2">
+                                Open my books
+                            </Link>
+                        )}
+                        <Link href="/login" className="text-sm font-semibold text-ink-soft hover:text-ink px-3 py-2">
+                            Sign in
+                        </Link>
+                        <Link
+                            href="/register"
+                            className="text-sm font-semibold bg-brand hover:bg-brand-strong text-white px-4 py-2 rounded-xl shadow-md shadow-brand/20 transition-all"
+                        >
+                            Get started
+                        </Link>
                     </div>
-
-                    {forecast ? (
-                        <div className="space-y-4">
-                            <div className="flex items-center gap-2">
-                                <span className="text-xs text-ink-faint font-semibold uppercase tracking-wider">Trend</span>
-                                <Stamp tone={forecast.trend === 'improving' ? 'green' : forecast.trend === 'declining' ? 'red' : 'amber'}>
-                                    {forecast.trend}
-                                </Stamp>
-                            </div>
-                            <p className="text-ink-soft leading-relaxed text-[15px]">{forecast.summary}</p>
-                            <div className="pt-2">
-                                <h4 className="text-[11px] font-bold uppercase tracking-[0.16em] text-ink-faint mb-2.5">Recommended moves</h4>
-                                <ul className="space-y-2.5">
-                                    {(forecast.recommendations || []).map((rec, i) => (
-                                        <li key={i} className="flex items-start gap-3 text-sm text-ink-soft">
-                                            <span className="flex-shrink-0 w-5 h-5 rounded-full bg-haldi/15 text-haldi text-[11px] font-bold flex items-center justify-center mt-0.5">{i + 1}</span>
-                                            {rec}
-                                        </li>
-                                    ))}
-                                </ul>
-                            </div>
-                        </div>
-                    ) : (
-                        <div className="text-center py-10 text-ink-faint italic text-sm">Load data to see the forecast</div>
-                    )}
                 </div>
+            </header>
 
-                {/* Insights preview */}
-                <div>
-                    <div className="flex items-center justify-between mb-4">
-                        <SectionLabel>Recent Insights</SectionLabel>
-                        <a href="/insights" className="text-sm font-semibold text-brand hover:text-brand-deep flex items-center gap-1 transition-colors -mt-4">
-                            View all <ArrowRight size={14} />
-                        </a>
-                    </div>
-                    <div className="space-y-3">
-                        {insights.length > 0 ? (
-                            insights.slice(0, 3).map((insight, idx) => (
-                                <div key={idx} className="ledger-card p-4 hover:shadow-md transition-shadow">
-                                    <div className="flex items-start justify-between gap-4">
-                                        <div className="flex-1 min-w-0">
-                                            <div className="flex items-center gap-2 mb-1">
-                                                <span className="text-[10px] font-bold uppercase tracking-wider text-ink-faint">{insight.type}</span>
-                                            </div>
-                                            <h4 className="text-sm font-semibold text-ink mb-1">{insight.title}</h4>
-                                            <p className="text-xs text-ink-soft line-clamp-2 leading-relaxed">{insight.description}</p>
-                                        </div>
-                                        <span className={`flex-shrink-0 w-2.5 h-2.5 rounded-full mt-1 ${
-                                            insight.severity === 'high' ? 'bg-brand' :
-                                            insight.severity === 'medium' ? 'bg-haldi' : 'bg-mehndi'
-                                        }`} />
+            <main className="flex-grow">
+                {/* Hero */}
+                <section className="max-w-6xl mx-auto px-4 sm:px-6 pt-14 sm:pt-20 lg:pt-24 pb-24">
+                    <div className="grid lg:grid-cols-2 gap-14 lg:gap-12 items-center">
+                        <div className="fade-up">
+                            <p className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.16em] text-brand bg-brand-soft border border-brand/20 rounded-full px-3.5 py-1.5 mb-6">
+                                For Indian MSMEs
+                            </p>
+                            <h1 className="font-display text-4xl sm:text-5xl lg:text-[3.5rem] font-semibold leading-[1.06] tracking-tight text-ink">
+                                Like a munshi for your business.
+                                <span className="block italic text-brand mt-2">One that never sleeps.</span>
+                            </h1>
+                            <p className="text-ink-soft text-lg leading-relaxed mt-6 max-w-xl">
+                                Verity reads your bills, tracks who owes you money, and tells you
+                                how your business is doing — in plain language. No accounting
+                                words. No complicated software.
+                            </p>
+                            <div className="flex flex-wrap items-center gap-4 mt-9">
+                                <Link
+                                    href="/register"
+                                    className="inline-flex items-center gap-2 bg-brand hover:bg-brand-strong text-white font-semibold px-6 py-3.5 rounded-xl shadow-lg shadow-brand/25 transition-all hover:-translate-y-px"
+                                >
+                                    Open your ledger — free
+                                    <ArrowRight size={17} />
+                                </Link>
+                                <Link href="/login" className="text-sm font-semibold text-ink-soft hover:text-ink underline underline-offset-4 decoration-rule-strong">
+                                    I already have a Business ID
+                                </Link>
+                            </div>
+                            <ul className="mt-9 flex flex-wrap gap-x-6 gap-y-2.5">
+                                {reassurances.map((point) => (
+                                    <li key={point} className="flex items-center gap-2 text-sm text-ink-soft">
+                                        <CheckCircle2 size={15} className="text-brand flex-shrink-0" />
+                                        {point}
+                                    </li>
+                                ))}
+                            </ul>
+                        </div>
+
+                        {/* Product preview — the actual briefing card owners will see */}
+                        <div className="relative max-w-md w-full mx-auto fade-up fade-up-2" aria-hidden="true">
+                            <div className="hero-glow absolute -inset-12 -z-10" />
+                            <div className="card elevated p-6 sm:p-7">
+                                <div className="flex items-center justify-between mb-5">
+                                    <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-ink-faint">
+                                        Today&apos;s briefing
+                                    </p>
+                                    <span className="stamp text-danger">1 due</span>
+                                </div>
+                                <p className="font-display text-[2.75rem] leading-none font-semibold tnum text-ink">
+                                    {formatINR(84500)}
+                                </p>
+                                <p className="text-sm text-ink-soft mt-2">received this month</p>
+                                <p className="text-xs text-brand font-semibold mt-1">
+                                    That&apos;s 12% higher than last month.
+                                </p>
+                                <div className="tear-line my-5" />
+                                <div className="space-y-2.5 text-sm">
+                                    <div className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-haldi/10 border border-haldi/30">
+                                        <span className="font-medium text-ink">Ramesh Traders hasn&apos;t paid yet</span>
+                                        <span className="tnum font-bold text-ink flex-shrink-0">{formatINR(27400)}</span>
+                                    </div>
+                                    <div className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-paper-2 border border-rule">
+                                        <span className="font-medium text-ink">Rent paid for the shop</span>
+                                        <span className="tnum font-bold text-ink flex-shrink-0">{formatINR(18000)}</span>
                                     </div>
                                 </div>
-                            ))
-                        ) : (
-                            <div className="text-center py-10 text-ink-faint italic text-sm rounded-xl border border-dashed border-rule">
-                                No insights yet
+                                <div className="mt-5 w-full inline-flex items-center justify-center gap-2 bg-brand text-white text-sm font-semibold py-3 rounded-xl">
+                                    <BellRing size={15} />
+                                    Remind Ramesh on WhatsApp
+                                </div>
                             </div>
-                        )}
+                            <div className="card elevated absolute -bottom-7 -right-2 sm:-right-8 px-4 py-3 flex items-center gap-3">
+                                <span className="w-9 h-9 rounded-full bg-brand-soft flex items-center justify-center flex-shrink-0">
+                                    <CheckCheck size={16} className="text-brand" />
+                                </span>
+                                <div>
+                                    <p className="text-xs font-bold text-ink leading-tight">Reminder sent to Ramesh</p>
+                                    <p className="text-[11px] text-ink-faint mt-0.5">on WhatsApp · just now</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                {/* Quiet reassurance band */}
+                <section className="border-y border-rule bg-card/50">
+                    <div className="max-w-6xl mx-auto px-4 sm:px-6">
+                        <div className="grid sm:grid-cols-3 sm:divide-x divide-rule">
+                            {[
+                                { icon: LineChart, text: 'Plain language, never jargon' },
+                                { icon: Smartphone, text: 'Runs in any browser — nothing to install' },
+                                { icon: Lock, text: 'Your records stay yours, always' },
+                            ].map((item) => {
+                                const Icon = item.icon;
+                                return (
+                                    <div key={item.text} className="flex items-center justify-center gap-3 py-5 sm:py-6 px-4 border-b sm:border-b-0 border-rule last:border-b-0 sm:last:border-b-0">
+                                        <Icon size={17} className="text-brand flex-shrink-0" />
+                                        <span className="text-sm font-semibold text-ink-soft text-center sm:text-left">{item.text}</span>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    </div>
+                </section>
+
+                {/* How it works */}
+                <section id="how" className="max-w-6xl mx-auto px-4 sm:px-6 py-20 lg:py-28">
+                    <div className="text-center max-w-xl mx-auto mb-14">
+                        <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-brand mb-3">How it works</p>
+                        <h2 className="font-display text-3xl sm:text-4xl font-semibold tracking-tight text-ink">
+                            Three things. Every day.
+                        </h2>
+                        <p className="text-ink-soft mt-3">
+                            If you can take a photo and read a sentence, you already know how to use Verity.
+                        </p>
+                    </div>
+                    <div className="grid md:grid-cols-3 gap-6">
+                        {steps.map((step, i) => {
+                            const Icon = step.icon;
+                            return (
+                                <div key={step.title} className={`card p-7 flex flex-col transition-transform duration-200 hover:-translate-y-1 fade-up fade-up-${i + 1}`}>
+                                    <span className="w-12 h-12 rounded-2xl bg-brand-soft flex items-center justify-center mb-6">
+                                        <Icon size={21} className="text-brand" />
+                                    </span>
+                                    <div className="flex items-baseline justify-between mb-2">
+                                        <h3 className="font-display text-xl font-semibold text-ink">{step.title}</h3>
+                                        <span className="text-xs font-semibold text-ink-faint">{step.hindi}</span>
+                                    </div>
+                                    <p className="text-sm text-ink-soft leading-relaxed">{step.body}</p>
+                                    <p className="mt-auto pt-6 text-[11px] font-bold uppercase tracking-[0.2em] text-rule-strong">
+                                        Step {i + 1} of 3
+                                    </p>
+                                </div>
+                            );
+                        })}
+                    </div>
+                </section>
+
+                {/* What you get */}
+                <section id="what" className="border-t border-rule bg-card/40">
+                    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-20 lg:py-28">
+                        <div className="text-center max-w-xl mx-auto mb-14">
+                            <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-brand mb-3">What you get</p>
+                            <h2 className="font-display text-3xl sm:text-4xl font-semibold tracking-tight text-ink">
+                                Your business, on one calm page.
+                            </h2>
+                            <p className="text-ink-soft mt-3">
+                                Not dashboards full of numbers. Answers you can act on.
+                            </p>
+                        </div>
+                        <div className="grid md:grid-cols-2 gap-6">
+                            {/* Morning briefing */}
+                            <div className="card p-7 flex flex-col">
+                                <div className="flex items-center gap-3.5 mb-4">
+                                    <span className="w-11 h-11 rounded-2xl bg-brand-soft flex items-center justify-center flex-shrink-0">
+                                        <Sunrise size={19} className="text-brand" />
+                                    </span>
+                                    <h3 className="font-display text-xl font-semibold text-ink">A morning briefing</h3>
+                                </div>
+                                <p className="text-sm text-ink-soft leading-relaxed mb-5">
+                                    Every morning, one card: what came in, what went out, and the one thing that needs you today.
+                                </p>
+                                <div className="mt-auto rounded-xl bg-paper-2 border border-rule p-4 text-sm space-y-2.5" aria-hidden="true">
+                                    <div className="flex items-center justify-between">
+                                        <span className="text-ink-soft">Money in hand</span>
+                                        <span className="tnum font-bold text-ink">{formatINR(84500)}</span>
+                                    </div>
+                                    <div className="flex items-center justify-between">
+                                        <span className="text-ink-soft">Spent this month</span>
+                                        <span className="tnum font-bold text-ink">{formatINR(31000)}</span>
+                                    </div>
+                                    <div className="flex items-center gap-2 pt-1">
+                                        <span className="w-1.5 h-1.5 rounded-full bg-brand flex-shrink-0" />
+                                        <span className="text-xs text-brand font-semibold">You&apos;re saving more than last month.</span>
+                                    </div>
+                                </div>
+                            </div>
+                            {/* Bills from photos */}
+                            <div className="card p-7 flex flex-col">
+                                <div className="flex items-center gap-3.5 mb-4">
+                                    <span className="w-11 h-11 rounded-2xl bg-brand-soft flex items-center justify-center flex-shrink-0">
+                                        <Receipt size={19} className="text-brand" />
+                                    </span>
+                                    <h3 className="font-display text-xl font-semibold text-ink">Bills, read from a photo</h3>
+                                </div>
+                                <p className="text-sm text-ink-soft leading-relaxed mb-5">
+                                    Point your camera at any bill. Verity pulls out the shop, the amount and the date — you just confirm.
+                                </p>
+                                <div className="mt-auto rounded-xl bg-paper-2 border border-rule p-4 text-sm" aria-hidden="true">
+                                    <div className="flex items-center justify-between mb-3">
+                                        <span className="font-semibold text-ink">Sharma Kirana Store</span>
+                                        <span className="tnum font-bold text-ink">{formatINR(4250)}</span>
+                                    </div>
+                                    <div className="flex flex-wrap gap-2">
+                                        <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-brand/10 text-brand border border-brand/20">Read correctly</span>
+                                        <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-paper border border-rule text-ink-soft">12 Aug 2026</span>
+                                        <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-paper border border-rule text-ink-soft">Paid</span>
+                                    </div>
+                                </div>
+                            </div>
+                            {/* WhatsApp reminders */}
+                            <div className="card p-7 flex flex-col">
+                                <div className="flex items-center gap-3.5 mb-4">
+                                    <span className="w-11 h-11 rounded-2xl bg-brand-soft flex items-center justify-center flex-shrink-0">
+                                        <BellRing size={19} className="text-brand" />
+                                    </span>
+                                    <h3 className="font-display text-xl font-semibold text-ink">Reminders that don&apos;t embarrass you</h3>
+                                </div>
+                                <p className="text-sm text-ink-soft leading-relaxed mb-5">
+                                    One tap sends a polite WhatsApp nudge in your customer&apos;s own language — Hindi, English or Hinglish.
+                                </p>
+                                <div className="mt-auto rounded-xl bg-paper-2 border border-rule p-4" aria-hidden="true">
+                                    <div className="rounded-2xl rounded-bl-sm bg-card border border-rule px-3.5 py-2.5 text-xs text-ink-soft leading-relaxed max-w-[85%]">
+                                        Namaste Ramesh-ji, a gentle reminder — {formatINR(27400)} is due since Tuesday. Dhanyavaad!
+                                    </div>
+                                    <div className="flex items-center gap-1.5 mt-2 text-[11px] font-semibold text-brand">
+                                        <CheckCheck size={13} />
+                                        Sent on WhatsApp
+                                    </div>
+                                </div>
+                            </div>
+                            {/* Pitch deck */}
+                            <div className="card p-7 flex flex-col">
+                                <div className="flex items-center gap-3.5 mb-4">
+                                    <span className="w-11 h-11 rounded-2xl bg-brand-soft flex items-center justify-center flex-shrink-0">
+                                        <Presentation size={19} className="text-brand" />
+                                    </span>
+                                    <h3 className="font-display text-xl font-semibold text-ink">Bank- and investor-ready numbers</h3>
+                                </div>
+                                <p className="text-sm text-ink-soft leading-relaxed mb-5">
+                                    When you need a loan or an investor, your story is already written — growth, cash and outlook, in plain words.
+                                </p>
+                                <div className="mt-auto rounded-xl bg-paper-2 border border-rule p-4" aria-hidden="true">
+                                    <div className="flex items-end gap-1.5 h-16 mb-3">
+                                        {[32, 48, 40, 62, 78, 96].map((h, i) => (
+                                            <div
+                                                key={i}
+                                                className="flex-1 rounded-t-md"
+                                                style={{
+                                                    height: `${h}%`,
+                                                    background: i === 5 ? 'var(--brand)' : 'color-mix(in srgb, var(--brand) 22%, transparent)',
+                                                }}
+                                            />
+                                        ))}
+                                    </div>
+                                    <p className="text-xs font-semibold text-brand">Sales up 12% over last month</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                {/* Trust band — a deliberate dark moment */}
+                <section id="security" className="ink-band">
+                    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-16 lg:py-24">
+                        <div className="max-w-2xl mb-12">
+                            <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-[#7cba8d] mb-3">Built on trust</p>
+                            <h2 className="font-display text-3xl sm:text-4xl font-semibold tracking-tight text-[#f0e9da]">
+                                A ledger holds your livelihood. We treat it that way.
+                            </h2>
+                        </div>
+                        <div className="grid sm:grid-cols-3 gap-10 sm:gap-8">
+                            {[
+                                {
+                                    icon: ShieldCheck,
+                                    title: 'Private by design',
+                                    body: 'Your business records are yours alone. Sign-in is protected with secure, encrypted sessions.',
+                                },
+                                {
+                                    icon: Languages,
+                                    title: 'Speaks your language',
+                                    body: 'Reminders and insights in English, Hindi or Hinglish — whatever you and your customers prefer.',
+                                },
+                                {
+                                    icon: Smartphone,
+                                    title: 'Built for real shops',
+                                    body: 'Made for phones and slow internet. If it isn\u2019t quick and clear, it doesn\u2019t ship.',
+                                },
+                            ].map((item) => {
+                                const Icon = item.icon;
+                                return (
+                                    <div key={item.title} className="flex gap-4">
+                                        <span className="w-11 h-11 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center flex-shrink-0">
+                                            <Icon size={19} className="text-[#7cba8d]" />
+                                        </span>
+                                        <div>
+                                            <h3 className="text-sm font-bold text-[#f0e9da] mb-1.5">{item.title}</h3>
+                                            <p className="text-sm leading-relaxed text-[#b9ae97]">{item.body}</p>
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    </div>
+                </section>
+
+                {/* Closing CTA */}
+                <section className="max-w-6xl mx-auto px-4 sm:px-6 py-20 lg:py-28">
+                    <div className="card relative overflow-hidden text-center px-6 py-14 sm:px-12 sm:py-16">
+                        <div className="hero-glow absolute -top-24 left-1/2 -translate-x-1/2 w-[36rem] h-[24rem] pointer-events-none" aria-hidden="true" />
+                        <div className="relative">
+                            <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-brand mb-3">Free to start</p>
+                            <h2 className="font-display text-3xl sm:text-4xl lg:text-[2.75rem] font-semibold tracking-tight text-ink max-w-2xl mx-auto leading-tight">
+                                Your business, understood.
+                            </h2>
+                            <p className="text-ink-soft mt-4 text-lg max-w-xl mx-auto">
+                                Set up takes two minutes. You get a Business ID to sign in with — that&apos;s all there is to remember.
+                            </p>
+                            <Link
+                                href="/register"
+                                className="inline-flex items-center gap-2 mt-9 bg-brand hover:bg-brand-strong text-white font-semibold px-8 py-4 rounded-xl shadow-lg shadow-brand/25 transition-all hover:-translate-y-px"
+                            >
+                                Start free
+                                <ArrowRight size={17} />
+                            </Link>
+                            <p className="text-xs text-ink-faint mt-5">No credit card · No installs · Works on any phone</p>
+                        </div>
+                    </div>
+                </section>
+            </main>
+
+            <footer className="border-t border-rule py-8">
+                <div className="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-3">
+                    <div className="flex items-center gap-2">
+                        <span className="w-6 h-6 rounded-lg bg-brand flex items-center justify-center">
+                            <BookOpen size={12} className="text-white" strokeWidth={2.4} />
+                        </span>
+                        <p className="text-xs text-ink-faint">© 2026 Verity · Your Digital Munshi · Made for India&apos;s MSMEs</p>
+                    </div>
+                    <div className="flex items-center gap-5 text-xs font-semibold text-ink-soft">
+                        <a href="#how" className="hover:text-ink">How it works</a>
+                        <a href="#security" className="hover:text-ink">Security</a>
+                        <Link href="/login" className="hover:text-ink">Sign in</Link>
                     </div>
                 </div>
-            </div>
-
-            {/* ===== DATA INGESTION ===== */}
-            <div>
-                <SectionLabel>Add to the books</SectionLabel>
-                <DataIngestion />
-            </div>
+            </footer>
         </div>
     );
 }

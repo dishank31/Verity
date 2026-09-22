@@ -52,12 +52,13 @@ def parse_receipt_image(
     image_bytes: bytes,
     mime_type: str,
     business_name: str = "Unknown Business",   # default keeps old tests passing
+    cache_ttl: int = None,
 ) -> Dict[str, Any]:
     """
     Parses a receipt/bill image.
 
     Strategy (saves Gemini quota):
-      1. Local OCR (EasyOCR on GPU) → extract raw text.
+      1. Local OCR (EasyOCR) → extract raw text.
       2. If OCR got usable text → route through the multi-provider LLM router
          (Groq → OpenRouter → Gemini) to format JSON. Zero vision tokens.
       3. If OCR failed / text too short → fall back to Gemini Vision.
@@ -73,6 +74,8 @@ def parse_receipt_image(
             prompt=prompt,
             context=raw_text,
             task_type="parsing",
+            cache_ttl=cache_ttl,
+            cache_ns="receipt_parse",
         )
 
     # --- Step 2: Gemini Vision fallback ---
@@ -81,4 +84,5 @@ def parse_receipt_image(
         prompt=prompt,
         image_bytes=image_bytes,
         mime_type=mime_type,
+        cache_ttl=cache_ttl,
     )

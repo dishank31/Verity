@@ -7,6 +7,9 @@ from models.transaction import Transaction
 from datetime import datetime, timedelta
 import random
 
+from models.user import User
+from utils.security import hash_password
+
 def seed_data():
     init_db()
     with Session(engine) as session:
@@ -17,6 +20,7 @@ def seed_data():
             session.exec(delete(Transaction).where(Transaction.business_id == 1))
             session.exec(delete(Invoice).where(Invoice.business_id == 1))
             session.exec(delete(Contact).where(Contact.business_id == 1))
+            session.exec(delete(User).where(User.business_id == 1))
             session.delete(existing_business)
             session.commit()
             print("Old data cleared.")
@@ -24,16 +28,36 @@ def seed_data():
         # 1. Create Business
         business = Business(
             id=1,
+            business_uid="VRT-TECHF-BAN-01",
             name="TechFlow Solutions",
             owner_name="Dishank",
+            business_type="Proprietorship",
             industry="Technology",
+            city="Bangalore",
             location="Bangalore",
+            phone="+919876543210",
+            email="dishank@verity.com",
+            verification_status="VERIFIED",
+            is_active=True,
             created_at=datetime.utcnow() - timedelta(days=365)
         )
         session.add(business)
         session.commit()
         session.refresh(business)
-        print(f"Created Business: {business.name}")
+        print(f"Created Business: {business.name} (ID: {business.business_uid})")
+
+        # 1b. Create Demo User
+        user = User(
+            business_id=business.id,
+            email="dishank@verity.com",
+            phone="+919876543210",
+            password_hash=hash_password("password123"),
+            is_active=True,
+            is_verified=True,
+        )
+        session.add(user)
+        session.commit()
+        print("Created Demo User: email=dishank@verity.com, password=password123")
 
         # 2. Create Contacts
         contacts = [
@@ -86,34 +110,56 @@ def seed_data():
         session.commit()
         print(f"Created {len(transactions)} Transactions")
 
-        # 4. Create Invoices (Some overdue)
+        # 4. Create Invoices (current schema: direction/total_amount/payment_status).
+        # One overdue receivable so overdue_amount metrics have data.
         invoices = [
             Invoice(
                 business_id=business.id,
                 contact_id=contacts[0].id, # Alpha Corp
-                amount=25000,
-                type="receivable",
-                status="overdue",
-                due_date=(datetime.utcnow() - timedelta(days=10)).date(),
-                description="Web Development Services"
+                direction="inflow",
+                counterparty_name=contacts[0].name,
+                counterparty_type="customer",
+                invoice_number="INV-2026-001",
+                issue_date=datetime.utcnow() - timedelta(days=40),
+                due_date=datetime.utcnow() - timedelta(days=10),
+                subtotal=25000.0,
+                tax_amount=0.0,
+                total_amount=25000.0,
+                payment_status="overdue",
+                status="confirmed",
+                confirmed_at=datetime.utcnow() - timedelta(days=40),
             ),
             Invoice(
                 business_id=business.id,
                 contact_id=contacts[1].id, # Beta Inc
-                amount=15000,
-                type="receivable",
-                status="pending",
-                due_date=(datetime.utcnow() + timedelta(days=5)).date(),
-                description="Maintenance Contract"
+                direction="inflow",
+                counterparty_name=contacts[1].name,
+                counterparty_type="customer",
+                invoice_number="INV-2026-002",
+                issue_date=datetime.utcnow() - timedelta(days=2),
+                due_date=datetime.utcnow() + timedelta(days=5),
+                subtotal=15000.0,
+                tax_amount=0.0,
+                total_amount=15000.0,
+                payment_status="unpaid",
+                status="confirmed",
+                confirmed_at=datetime.utcnow() - timedelta(days=2),
             ),
-             Invoice(
+            Invoice(
                 business_id=business.id,
                 contact_id=contacts[2].id, # Gamma Ltd
-                amount=8000,
-                type="payable",
-                status="pending",
-                due_date=(datetime.utcnow() + timedelta(days=2)).date(),
-                description="Server Hosting"
+                direction="outflow",
+                counterparty_name=contacts[2].name,
+                counterparty_type="supplier",
+                invoice_number="SUP-2026-003",
+                issue_date=datetime.utcnow() - timedelta(days=1),
+                due_date=datetime.utcnow() + timedelta(days=2),
+                subtotal=8000.0,
+                tax_amount=0.0,
+                total_amount=8000.0,
+                payment_status="unpaid",
+                status="confirmed",
+                confirmed_at=datetime.utcnow() - timedelta(days=1),
             )
         ]
         for inv in invoices:

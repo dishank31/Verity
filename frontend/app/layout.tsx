@@ -1,7 +1,7 @@
 import React from 'react';
 import type { Metadata } from 'next';
 import { Fraunces, Inter } from 'next/font/google';
-import Sidebar from '../components/Sidebar';
+import AppShell from '../components/AppShell';
 import { AuthProvider } from '../lib/auth';
 import "./globals.css";
 
@@ -19,7 +19,7 @@ const inter = Inter({
 
 export const metadata: Metadata = {
   title: 'Verity — Your Digital Munshi',
-  description: 'AI-powered financial ledger & intelligence for Indian MSMEs.',
+  description: 'The simple digital business companion for Indian MSMEs. Your accounts, bills and money — understood.',
 };
 
 export default function RootLayout({
@@ -35,22 +35,11 @@ export default function RootLayout({
       </head>
       <body suppressHydrationWarning className="bg-paper text-ink transition-colors duration-300">
         <AuthProvider>
-        <div className="paper-grain min-h-screen font-sans">
-          <div className="flex min-h-screen">
-            <Sidebar />
-            <div className="flex-1 flex flex-col min-w-0 lg:pl-64">
-              <main className="flex-grow w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-10 py-8 sm:py-10 pb-24 lg:pb-12">
-                {children}
-              </main>
-              <footer className="py-6 text-center">
-                <div className="tear-line max-w-xs mx-auto mb-4" />
-                <p className="text-xs text-ink-faint tracking-wide">
-                  © 2026 Verity · Your Digital Munshi · Made for India's MSMEs
-                </p>
-              </footer>
+          <div className="paper-grain min-h-screen font-sans">
+            <div className="flex min-h-screen">
+              <AppShell>{children}</AppShell>
             </div>
           </div>
-        </div>
         </AuthProvider>
       </body>
     </html>

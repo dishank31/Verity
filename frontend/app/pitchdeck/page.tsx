@@ -5,7 +5,7 @@ import { API } from '../../lib/api';
 import { PitchdeckResponse } from '../../types';
 import gsap from 'gsap';
 import { Presentation, Share2, Printer, Loader2, Sparkles } from 'lucide-react';
-import { PageHeader, SectionLabel, Stamp, PrimaryButton, GhostButton } from '../../components/ui';
+import { PageHeader, Stamp, PrimaryButton, GhostButton, EmptyState } from '../../components/ui';
 import { useBusiness } from '../../lib/useBusiness';
 
 const MOCK_DECK: PitchdeckResponse = {
@@ -66,7 +66,7 @@ export default function PitchdeckPage() {
         try {
             const res = await API.post('/pitchdeck/generate', { business_id: businessId });
             setDeck(res.data);
-        } catch (err) {
+        } catch {
             console.warn("Pitchdeck generation failed, using mock data for demo.");
             setDeck(MOCK_DECK);
         } finally {
@@ -106,28 +106,21 @@ export default function PitchdeckPage() {
             <PageHeader
                 title="Pitch Deck"
                 hindi="कहानी"
-                subtitle="Your munshi turns the books into a story investors and banks want to hear."
+                subtitle="Need a loan or an investor? Verity turns your books into a clear business story — what you've built, where it's going, and what you're asking for."
             >
                 <PrimaryButton onClick={generateDeck} disabled={loading || businessId == null}>
                     {loading ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} />}
-                    {loading ? 'Crafting…' : 'Generate Deck'}
+                    {loading ? 'Crafting…' : 'Create my deck'}
                 </PrimaryButton>
             </PageHeader>
 
             {!deck && !loading && (
-                <div className="ledger-card border-dashed p-16 text-center">
-                    <div className="inline-flex items-center justify-center w-14 h-14 rounded-xl bg-haldi/10 mb-4">
-                        <Presentation size={24} className="text-haldi" />
-                    </div>
-                    <h3 className="font-display text-xl font-semibold text-ink mb-1.5">No deck yet</h3>
-                    <p className="text-sm text-ink-faint max-w-sm mx-auto mb-6">
-                        Generate an investor-ready pitch deck from your business data — numbers, narrative, and the ask.
-                    </p>
-                    <PrimaryButton onClick={generateDeck}>
-                        <Sparkles size={15} />
-                        Create My Deck
-                    </PrimaryButton>
-                </div>
+                <EmptyState
+                    icon={Presentation}
+                    title="Your business story, ready to share"
+                    description="Verity reads your numbers and writes the slides for you — honest figures included. Review it, then print or share it."
+                    action={<PrimaryButton onClick={generateDeck}><Sparkles size={15} /> Create my deck</PrimaryButton>}
+                />
             )}
 
             {loading && (
@@ -176,7 +169,7 @@ export default function PitchdeckPage() {
                                             {slide.title}
                                         </h3>
                                     </div>
-                                    <Stamp tone="ink">Slide {idx + 1}</Stamp>
+                                    <Stamp tone="neutral">Slide {idx + 1}</Stamp>
                                 </div>
 
                                 {/* Slide body */}

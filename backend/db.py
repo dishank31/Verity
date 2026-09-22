@@ -4,14 +4,17 @@ try:
 except ImportError:
     from .config import settings
 
-# PostgreSQL connection pool configuration
+is_sqlite = settings.DATABASE_URL.startswith("sqlite")
+connect_args = {"check_same_thread": False} if is_sqlite else {}
+pool_kwargs = {} if is_sqlite else {"pool_size": 5, "max_overflow": 10, "pool_recycle": 300}
+
+# Database engine configuration
 engine = create_engine(
     settings.DATABASE_URL,
     echo=False,
-    pool_size=5,
-    max_overflow=10,
-    pool_pre_ping=True,        # Verify connections before use (handles dropped connections)
-    pool_recycle=300,           # Recycle connections after 5 minutes (important for Supabase pooler)
+    connect_args=connect_args,
+    pool_pre_ping=True,
+    **pool_kwargs
 )
 
 def init_db():
@@ -19,7 +22,7 @@ def init_db():
     Used as a fallback when Alembic migrations haven't been run.
     In production, prefer: alembic upgrade head
     """
-    from models import business, contact, invoice, transaction, raw_event, user, auth_session
+    from models import business, contact, invoice, transaction, raw_event, user, auth_session, ai_cache
     SQLModel.metadata.create_all(engine)
 
 def get_session():

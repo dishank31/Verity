@@ -3,7 +3,7 @@
 import React, { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { API, setAccessToken } from '../../lib/api';
+import { API } from '../../lib/api';
 import {
     BookOpen, Loader2, ArrowLeft, ArrowRight, Check, Copy,
     Building2, MapPin, FileText, User, Eye, EyeOff, PartyPopper,
@@ -91,8 +91,8 @@ export default function RegisterPage() {
                 await restoreSession();
             } catch { /* user can log in manually */ }
             setStep(6);
-        } catch (err: any) {
-            const detail = err?.response?.data?.detail;
+        } catch (err: unknown) {
+            const detail = (err as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
             setError(typeof detail === 'string' ? detail : 'Registration failed. Please check your details.');
         } finally {
             setLoading(false);
@@ -149,7 +149,7 @@ export default function RegisterPage() {
 
                 <div className="ledger-card p-6 sm:p-8">
                     {error && (
-                        <div className="mb-5 p-3.5 rounded-lg bg-brand/5 border border-brand/20 text-brand text-sm font-medium">
+                        <div className="mb-5 p-3.5 rounded-xl bg-danger/5 border border-danger/25 text-danger text-sm font-medium">
                             {error}
                         </div>
                     )}
@@ -254,7 +254,7 @@ export default function RegisterPage() {
                                 <label className={labelCls}>Confirm password *</label>
                                 <input type={showPassword ? 'text' : 'password'} className={inputCls} value={data.confirm_password} onChange={set('confirm_password')} placeholder="Re-enter password" autoComplete="new-password" />
                                 {data.confirm_password && data.password !== data.confirm_password && (
-                                    <p className="text-xs text-brand mt-1.5">Passwords do not match.</p>
+                                    <p className="text-xs text-danger mt-1.5">Passwords do not match.</p>
                                 )}
                             </div>
                         </div>
@@ -293,7 +293,7 @@ export default function RegisterPage() {
                                 <PartyPopper size={30} className="text-mehndi" />
                             </div>
                             <h2 className="font-display text-2xl font-semibold text-ink">Your ledger is open!</h2>
-                            <p className="text-sm text-ink-faint">Save your Business ID — you'll use it to sign in.</p>
+                            <p className="text-sm text-ink-faint">Save your Business ID — you&apos;ll use it to sign in.</p>
                             <div className="ledger-card bg-haldi/10 border-haldi/30 p-5">
                                 <p className="text-xs text-ink-faint uppercase tracking-wider mb-1.5">Your Business ID</p>
                                 <div className="flex items-center justify-center gap-3">
@@ -303,8 +303,8 @@ export default function RegisterPage() {
                                     </button>
                                 </div>
                             </div>
-                            <PrimaryButton onClick={() => router.push('/')} className="w-full">
-                                Go to your dashboard <ArrowRight size={15} />
+                            <PrimaryButton onClick={() => router.push('/home')} className="w-full">
+                                Go to your briefing <ArrowRight size={15} />
                             </PrimaryButton>
                         </div>
                     )}

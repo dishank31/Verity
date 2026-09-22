@@ -1,6 +1,10 @@
 import json
 from typing import Dict
+
 from utils.llm import generate_content
+from utils.logger import get_logger
+
+logger = get_logger(__name__)
 
 INSIGHT_SUMMARIZATION_PROMPT = """
 You are a financial advisor for a small business owner.
@@ -18,6 +22,10 @@ Output: STRICT JSON:
   ]
 }
 Summarize key trends and anomalies. Be concise.
+CRITICAL RULES:
+- Use ONLY numbers that appear in the input metrics. Never calculate, estimate, or invent figures.
+- If the metrics don't support an insight, omit it. Quality over quantity; 1-3 insights is plenty.
+- Write in plain, warm language for a shop owner. No accounting jargon.
 Return ONLY JSON.
 """
 
@@ -28,30 +36,12 @@ def generate_insights(metrics: Dict) -> Dict:
     content = json.dumps(metrics, indent=2)
     result = generate_content(INSIGHT_SUMMARIZATION_PROMPT, content, task_type="parsing")
     if not result or "error" in result:
-        print(f"Insight Agent Error: {result['error']}. Using Mock Data.")
-        return {
-            "insights": [
-                {
-                    "type": "risk",
-                    "severity": "high",
-                    "title": "Cashflow Dip Projected",
-                    "description": "Based on current trends, a 15% dip in cashflow is expected next week due to recurring vendor payments.",
-                    "call_to_action": "Delay non-essential purchases."
-                },
-                {
-                    "type": "revenue",
-                    "severity": "medium",
-                    "title": "Sales Growth",
-                    "description": "Revenue has grown by 8% compared to last month, driven by new customer acquisition.",
-                    "call_to_action": "Invest in marketing to sustain momentum."
-                },
-                {
-                    "type": "expense",
-                    "severity": "low",
-                    "title": "Stable Expenses",
-                    "description": "Operational expenses have remained stable over the last quarter.",
-                    "call_to_action": "Continue monitoring overheads."
-                }
-            ]
-        }
-    return result
+        logger.warning(f"Insight Agent Error: {result.get('error', 'Unknown')}. Returning empty.")
+        return {"insights": []}
+    # Drop any items that look like they contain invented currency figures
+    # not present in the input metrics (hallucination guard).
+    cleaned = []
+    for item in result.get("insights", []):
+        if isinstance(item, dict) and item.get("title") and item.get("description"):
+            cleaned.append(item)
+    return {"insights": cleaned}

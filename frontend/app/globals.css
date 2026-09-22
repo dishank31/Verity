@@ -2,7 +2,7 @@
 
 /* ============================================================
    VERITY — "Digital Munshi" design system
-   A warm ledger/paper aesthetic for Indian MSMEs.
+   Premium, calm, trustworthy. A ledger kept by someone who cares.
    Light = fresh bahi-khata paper. Dark = ledger by lamplight.
    ============================================================ */
 
@@ -10,41 +10,55 @@
 
 :root {
   /* Paper & ink */
-  --paper: #f6f1e7;          /* warm ledger paper */
-  --paper-2: #efe7d8;        /* deeper paper for wells */
-  --card: #fffdf7;           /* card stock */
-  --ink: #221c15;            /* ink black */
-  --ink-soft: #57503f;       /* soft ink / pencil */
-  --ink-faint: #8a8172;      /* faint pencil */
-  --rule: #e3d9c6;           /* hairline ledger rule */
-  --rule-strong: #cfc2a9;
+  --paper: #f7f3ea;
+  --paper-2: #efe9dc;
+  --card: #fffdf8;
+  --ink: #1f1a13;
+  --ink-soft: #55503f;
+  --ink-faint: #857c69;
+  --rule: #e5dcc9;
+  --rule-strong: #cec1a6;
 
-  /* Brand accents */
-  --red: #b23a2f;            /* ledger red / rubber stamp */
-  --red-deep: #8f2b22;
-  --amber: #c98a1b;          /* haldi / turmeric */
-  --green: #3f7a4e;          /* mehndi green */
-  --indigo: #2f4b8f;         /* neel — single cool accent */
+  /* Brand — deep mehndi green: growth, money handled well, trust */
+  --brand: #2e6b45;
+  --brand-strong: #235536;
+  --brand-soft: #e7f0e8;
+
+  /* Semantic */
+  --danger: #b23a2f;         /* needs attention / outflow */
+  --danger-deep: #8f2b22;
+  --amber: #b57f17;          /* keep an eye on this */
+  --neel: #2f4b8f;           /* single cool accent for information */
 
   --font-display: "Fraunces", Georgia, "Times New Roman", serif;
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+
+  /* Elevation (soft, never heavy) */
+  --shadow-card: 0 1px 2px rgba(31, 26, 19, 0.04), 0 12px 28px -20px rgba(31, 26, 19, 0.28);
+  --shadow-pop: 0 4px 10px -4px rgba(31, 26, 19, 0.12), 0 24px 48px -24px rgba(31, 26, 19, 0.35);
 }
 
 .dark {
-  --paper: #17130e;          /* lamplight charcoal */
-  --paper-2: #1e1912;
-  --card: #221c14;
-  --ink: #f0e8d8;
-  --ink-soft: #c4b8a1;
-  --ink-faint: #8a7f6b;
-  --rule: #332a1e;
-  --rule-strong: #4a3e2c;
+  --paper: #16120d;
+  --paper-2: #1d1811;
+  --card: #211b13;
+  --ink: #f0e9da;
+  --ink-soft: #c5baa4;
+  --ink-faint: #8b8069;
+  --rule: #342b1e;
+  --rule-strong: #4c402d;
 
-  --red: #e06a5b;
-  --red-deep: #c14f41;
-  --amber: #e0a83f;
-  --green: #6fae7f;
-  --indigo: #7d9bd6;
+  --brand: #7cba8d;
+  --brand-strong: #9ed3ab;
+  --brand-soft: #1d2b21;
+
+  --danger: #e0685c;
+  --danger-deep: #ec8b81;
+  --amber: #dfa63e;
+  --neel: #7d9bd6;
+
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.25), 0 14px 30px -22px rgba(0, 0, 0, 0.65);
+  --shadow-pop: 0 4px 10px -4px rgba(0, 0, 0, 0.4), 0 28px 56px -28px rgba(0, 0, 0, 0.75);
 }
 
 @theme inline {
@@ -56,11 +70,14 @@
   --color-ink-faint: var(--ink-faint);
   --color-rule: var(--rule);
   --color-rule-strong: var(--rule-strong);
-  --color-brand: var(--red);
-  --color-brand-deep: var(--red-deep);
+  --color-brand: var(--brand);
+  --color-brand-strong: var(--brand-strong);
+  --color-brand-soft: var(--brand-soft);
+  --color-danger: var(--danger);
+  --color-danger-deep: var(--danger-deep);
   --color-haldi: var(--amber);
-  --color-mehndi: var(--green);
-  --color-neel: var(--indigo);
+  --color-mehndi: var(--brand);
+  --color-neel: var(--neel);
   --font-sans: var(--font-sans);
   --font-display: var(--font-display);
 }
@@ -77,12 +94,12 @@ body {
   text-rendering: optimizeLegibility;
 }
 
-/* Subtle paper grain over the whole app */
+/* Subtle paper warmth over the whole app (kept very quiet) */
 .paper-grain {
   background-image:
-    radial-gradient(ellipse at top left, rgba(178, 58, 47, 0.04), transparent 55%),
-    radial-gradient(ellipse at bottom right, rgba(47, 75, 143, 0.04), transparent 55%),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.05'/%3E%3C/svg%3E");
+    radial-gradient(ellipse at top left, color-mix(in srgb, var(--brand) 4%, transparent), transparent 55%),
+    radial-gradient(ellipse at bottom right, color-mix(in srgb, var(--amber) 4%, transparent), transparent 55%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
 }
 
 /* Tabular numerals for money */
@@ -91,14 +108,13 @@ body {
   font-feature-settings: "tnum" 1, "lnum" 1;
 }
 
-/* Ledger ruled card */
+/* Card stock */
+.card,
 .ledger-card {
   background: var(--card);
   border: 1px solid var(--rule);
-  border-radius: 14px;
-  box-shadow:
-    0 1px 0 rgba(34, 28, 21, 0.03),
-    0 10px 24px -18px rgba(34, 28, 21, 0.25);
+  border-radius: 16px;
+  box-shadow: var(--shadow-card);
 }
 
 /* Red margin rule on the left of a card (like a ledger page) */
@@ -112,7 +128,7 @@ body {
   bottom: 0;
   left: 14px;
   width: 1px;
-  background: color-mix(in srgb, var(--red) 35%, transparent);
+  background: color-mix(in srgb, var(--brand) 35%, transparent);
 }
 
 /* Rubber stamp badge */
@@ -128,10 +144,10 @@ body {
   letter-spacing: 0.12em;
   text-transform: uppercase;
   transform: rotate(-1.5deg);
-  opacity: 0.9;
+  opacity: 0.92;
 }
 
-/* Dashed "cut here" divider */
+/* Dashed divider, like a page tear */
 .tear-line {
   background-image: linear-gradient(to right, var(--rule-strong) 45%, transparent 45%);
   background-size: 10px 1px;
@@ -139,14 +155,84 @@ body {
   height: 1px;
 }
 
-/* Focus ring in brand red */
+/* Stronger lift for hero-grade cards */
+.elevated {
+  box-shadow: var(--shadow-pop);
+}
+
+/* Soft brand halo behind the landing hero preview */
+.hero-glow {
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--brand) 16%, transparent), transparent);
+}
+
+/* Always-dark trust band — a deliberate contrast moment on the landing page */
+.ink-band {
+  background:
+    radial-gradient(ellipse at top left, rgba(124, 186, 141, 0.09), transparent 55%),
+    radial-gradient(ellipse at bottom right, rgba(181, 127, 23, 0.07), transparent 55%),
+    #221c14;
+  color: #f0e9da;
+}
+
+/* Small explanatory hint under labels/values */
+.hint-text {
+  color: var(--ink-faint);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+/* Skeleton shimmer */
+.skeleton {
+  position: relative;
+  overflow: hidden;
+  background: var(--paper-2);
+  border-radius: 10px;
+}
+.skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent,
+    color-mix(in srgb, var(--card) 70%, transparent), transparent);
+  animation: shimmer 1.6s infinite;
+}
+@keyframes shimmer {
+  100% { transform: translateX(100%); }
+}
+
+/* Gentle entrance used across pages (GPU-friendly) */
+@keyframes fade-up {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.fade-up {
+  animation: fade-up 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.fade-up-1 { animation-delay: 0.05s; }
+.fade-up-2 { animation-delay: 0.12s; }
+.fade-up-3 { animation-delay: 0.2s; }
+
+/* Respect users who prefer stillness */
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .fade-up, .skeleton::after { animation: none !important; }
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
+
+/* Focus ring in brand green — visible for keyboard users */
 *:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--red) 70%, transparent);
+  outline: 2px solid color-mix(in srgb, var(--brand) 75%, transparent);
   outline-offset: 2px;
+  border-radius: 4px;
 }
 
 ::selection {
-  background: color-mix(in srgb, var(--amber) 35%, transparent);
+  background: color-mix(in srgb, var(--brand) 25%, transparent);
 }
 
 /* Thin styled scrollbar */

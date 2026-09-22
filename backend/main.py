@@ -1,6 +1,6 @@
+from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
 from sqlmodel import Session, select, text
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.util import get_remote_address
@@ -9,13 +9,33 @@ from slowapi.errors import RateLimitExceeded
 from config import settings
 from db import init_db, engine
 from models.business import Business
-from seed_db import seed_data
-from routers import ingest, cashflow, actions, insights, business, pitchdeck, enrichment, risk, forecast, reports, webhooks, auth, upload, research, verification
+from utils.logger import get_logger
+from routers import ingest, cashflow, actions, insights, business, pitchdeck, enrichment, risk, forecast, reports, webhooks, auth, upload, research, verification, ai_usage
+
+logger = get_logger(__name__)
 
 # Rate limiter (keyed by client IP); disabled in tests
 limiter = Limiter(key_func=get_remote_address, enabled=settings.RATE_LIMIT_ENABLED)
 
-app = FastAPI(title="Verity API", version="1.0.0")
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # init_db() creates tables if they don't exist.
+    # In production, prefer running: alembic upgrade head
+    init_db()
+    if settings.AUTO_SEED:
+        with Session(engine) as session:
+            existing_business = session.exec(select(Business)).first()
+            if not existing_business:
+                logger.info("No businesses found; seeding demo data (AUTO_SEED enabled).")
+                from seed_db import seed_data
+                seed_data()
+            else:
+                logger.info("Database already has data; skipping auto-seed.")
+    yield
+
+
+app = FastAPI(title="Verity API", version="1.0.0", lifespan=lifespan)
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
@@ -41,17 +61,6 @@ async def security_headers(request: Request, call_next):
         response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
     return response
 
-@app.on_event("startup")
-def on_startup():
-    # init_db() creates tables if they don't exist.
-    # In production, prefer running: alembic upgrade head
-    init_db()
-    with Session(engine) as session:
-        existing_business = session.exec(select(Business)).first()
-        if not existing_business:
-            print("No business found. Auto-seeding database for ephemeral deployment...")
-            seed_data()
-
 @app.get("/")
 def read_root():
     return {"message": "Welcome to Verity API"}
@@ -63,8 +72,9 @@ def health_check():
         with Session(engine) as session:
             session.exec(text("SELECT 1"))
         return {"status": "healthy", "database": "connected"}
-    except Exception as e:
-        return {"status": "unhealthy", "database": str(e)}
+    except Exception:
+        logger.exception("Health check failed")
+        return {"status": "unhealthy", "database": "error"}
 
 # Register routes
 app.include_router(business.router, prefix="/business", tags=["Business"])
@@ -82,4 +92,5 @@ app.include_router(webhooks.router, prefix="/webhooks", tags=["Webhooks"])
 app.include_router(auth.router)
 app.include_router(research.router, prefix="/research", tags=["Research"])
 app.include_router(verification.router, prefix="/verification", tags=["Verification"])
+app.include_router(ai_usage.router, prefix="/ai", tags=["AI"])
 

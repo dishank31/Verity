@@ -17,7 +17,7 @@ os.environ["RATE_LIMIT_ENABLED"] = "false"  # disable rate limiting in tests
 
 from main import app  # noqa: E402
 from db import get_session  # noqa: E402
-from models import business, user, auth_session  # noqa: E402,F401
+from models import business, user, auth_session, ai_cache  # noqa: E402,F401
 
 
 @pytest.fixture(name="engine")

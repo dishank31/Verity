@@ -22,9 +22,10 @@ export default function LoginPage() {
         setError(null);
         try {
             await login(businessId.trim(), password);
-            router.push('/');
-        } catch (err: any) {
-            setError(err?.response?.data?.detail || 'Invalid Business ID or password.');
+            router.push('/home');
+        } catch (err) {
+            const detail = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
+            setError(typeof detail === 'string' ? detail : 'Invalid Business ID or password.');
         } finally {
             setLoading(false);
         }
@@ -43,7 +44,7 @@ export default function LoginPage() {
 
                 <form onSubmit={handleLogin} className="ledger-card p-6 sm:p-8 space-y-5">
                     {error && (
-                        <div className="p-3.5 rounded-lg bg-brand/5 border border-brand/20 text-brand text-sm font-medium">
+                        <div className="p-3.5 rounded-xl bg-danger/5 border border-danger/25 text-danger text-sm font-medium">
                             {error}
                         </div>
                     )}
