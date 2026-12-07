@@ -64,10 +64,14 @@ class Settings:
     # CORS - MUST be restricted in production.
     # Browsers reject allow_origins="*" when credentials (cookies) are used,
     # so never default to "*".
-    CORS_ORIGINS = os.getenv(
-        "CORS_ORIGINS",
-        "http://localhost:3000,http://127.0.0.1:3000",
-    ).split(",")
+    CORS_ORIGINS = [
+        o.strip()
+        for o in os.getenv(
+            "CORS_ORIGINS",
+            "http://localhost:3000,http://127.0.0.1:3000",
+        ).split(",")
+        if o.strip()
+    ]
 
     if IS_PRODUCTION:
         if "*" in CORS_ORIGINS:
