@@ -17,7 +17,9 @@ os.environ["RATE_LIMIT_ENABLED"] = "false"  # disable rate limiting in tests
 
 from main import app  # noqa: E402
 from db import get_session  # noqa: E402
-from models import business, user, auth_session, ai_cache  # noqa: E402,F401
+from models import business, user, auth_session, ai_cache, background_job, invoice, transaction, contact, raw_event  # noqa: E402,F401
+from workers import jobs as worker_jobs  # noqa: E402
+from services import ai_cache as ai_cache_svc  # noqa: E402
 
 
 @pytest.fixture(name="engine")
@@ -28,7 +30,13 @@ def engine_fixture():
         poolclass=StaticPool,
     )
     SQLModel.metadata.create_all(engine)
+    prev_worker_eng = worker_jobs.get_worker_engine()
+    prev_cache_eng = ai_cache_svc._engine
+    worker_jobs.set_worker_engine(engine)
+    ai_cache_svc.set_engine(engine)
     yield engine
+    worker_jobs.set_worker_engine(prev_worker_eng)
+    ai_cache_svc.set_engine(prev_cache_eng)
     SQLModel.metadata.drop_all(engine)
 
 
