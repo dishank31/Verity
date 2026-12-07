@@ -118,8 +118,9 @@ def _generate_unique_uid(session: Session, business_name: Optional[str],
 @limiter.limit("5/minute")
 def register(payload: RegisterRequest, response: Response, request: Request,
              session: Session = Depends(get_session)):
+    normalized_email = payload.email.strip().lower()
     # Uniqueness checks
-    existing_email = session.exec(select(User).where(User.email == payload.email)).first()
+    existing_email = session.exec(select(User).where(User.email == normalized_email)).first()
     if existing_email:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT,
                             detail="An account with this email already exists.")
@@ -140,7 +141,7 @@ def register(payload: RegisterRequest, response: Response, request: Request,
         gstin=payload.gstin,
         udyam_number=payload.udyam_number,
         phone=payload.phone,
-        email=payload.email,
+        email=normalized_email,
         verification_status="UNVERIFIED",
         is_active=True,
     )
@@ -149,7 +150,8 @@ def register(payload: RegisterRequest, response: Response, request: Request,
 
     user = User(
         business_id=business.id,
-        email=payload.email,
+        name=payload.owner_name,
+        email=normalized_email,
         phone=payload.phone,
         password_hash=hash_password(payload.password),
         is_active=True,
@@ -299,6 +301,8 @@ def google_auth(payload: GoogleAuthRequest, response: Response, request: Request
 
     subject = claims["sub"]
     email = claims.get("email")
+    if isinstance(email, str):
+        email = email.strip().lower()
 
     # 1) Existing linked identity
     identity = session.exec(

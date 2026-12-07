@@ -21,6 +21,9 @@ def _validate_twilio_signature(request: Request, form: dict) -> bool:
     """
     auth_token = settings.TWILIO_AUTH_TOKEN
     if not auth_token:
+        if settings.IS_PRODUCTION:
+            logger.error("TWILIO_AUTH_TOKEN not configured in production; rejecting webhook.")
+            return False
         return True
     try:
         from twilio.request_validator import RequestValidator
