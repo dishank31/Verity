@@ -1,10 +1,12 @@
 "use client";
 
-import React, { useState, useRef } from 'react';
-import { Upload, FileText, Image as ImageIcon, CheckCircle2, AlertTriangle, Loader2, Trash2, Plus } from 'lucide-react';
+import React, { useState, useRef, useEffect } from 'react';
+import Link from 'next/link';
+import { Upload, FileText, Image as ImageIcon, CheckCircle2, AlertTriangle, Loader2, Trash2, Plus, ArrowRight } from 'lucide-react';
 import { SectionLabel, Stamp, PrimaryButton, GhostButton, inputCls } from './ui';
 import { API } from '../lib/api';
 import { useBusiness } from '../lib/useBusiness';
+import type { ExtractedInvoice, JobResultResponse, JobStatusResponse } from '../types';
 
 interface ExtractedTransaction {
     date: string;
@@ -27,18 +29,42 @@ export default function DataIngestion() {
     const [file, setFile] = useState<File | null>(null);
     const [dragOver, setDragOver] = useState(false);
     const [uploading, setUploading] = useState(false);
+    const [jobState, setJobState] = useState<{ jobId: string; status: string } | null>(null);
+    const [extractedInvoice, setExtractedInvoice] = useState<{
+        invoice: ExtractedInvoice;
+        duplicate: boolean;
+        warnings: string[];
+    } | null>(null);
     const [transactions, setTransactions] = useState<ExtractedTransaction[]>([]);
-    const [pendingReviewNote, setPendingReviewNote] = useState<string | null>(null);
     const [saving, setSaving] = useState(false);
     const [savedCount, setSavedCount] = useState<number | null>(null);
     const [error, setError] = useState<string | null>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
+    const pollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const cancelledRef = useRef(false);
+
+    useEffect(() => {
+        cancelledRef.current = false;
+        return () => {
+            cancelledRef.current = true;
+            if (pollTimerRef.current) clearTimeout(pollTimerRef.current);
+        };
+    }, []);
+
+    const stopPolling = () => {
+        if (pollTimerRef.current) {
+            clearTimeout(pollTimerRef.current);
+            pollTimerRef.current = null;
+        }
+    };
 
     const handleFileSelect = (selectedFile: File) => {
+        stopPolling();
         setFile(selectedFile);
         setError(null);
         setSavedCount(null);
-        setPendingReviewNote(null);
+        setExtractedInvoice(null);
+        setJobState(null);
     };
 
     const handleDrop = (e: React.DragEvent) => {
@@ -49,9 +75,62 @@ export default function DataIngestion() {
     };
 
     const reset = () => {
+        stopPolling();
         setTransactions([]);
-        setPendingReviewNote(null);
+        setExtractedInvoice(null);
+        setJobState(null);
         setFile(null);
+    };
+
+    const pollJobStatus = async (jobId: string, attempts = 0) => {
+        if (cancelledRef.current) return;
+        if (attempts > 90) {
+            setError('Processing is taking longer than expected. Check Bills to Review in a moment.');
+            setUploading(false);
+            setJobState(null);
+            return;
+        }
+
+        try {
+            const statusRes = await API.get<JobStatusResponse>(`/jobs/${jobId}`);
+            if (cancelledRef.current) return;
+            const st = statusRes.data.status;
+            setJobState({ jobId, status: st });
+
+            if (st === 'completed') {
+                const resData = await API.get<JobResultResponse>(`/jobs/${jobId}/result`);
+                if (cancelledRef.current) return;
+                const payload = resData.data.result;
+                const inv = payload?.invoice || payload?.extracted_invoice;
+                if (inv) {
+                    setExtractedInvoice({
+                        invoice: inv,
+                        duplicate: Boolean(payload?.duplicate_detected),
+                        warnings: payload?.validation_warnings ?? inv.validation_warnings ?? [],
+                    });
+                } else {
+                    setError('Invoice processed, but no details were returned.');
+                }
+                setFile(null);
+                setUploading(false);
+                return;
+            }
+
+            if (st === 'failed') {
+                setError(statusRes.data.error_message || 'Invoice extraction failed. Please try a clearer photo.');
+                setUploading(false);
+                return;
+            }
+
+            pollTimerRef.current = setTimeout(() => {
+                void pollJobStatus(jobId, attempts + 1);
+            }, 1500);
+        } catch (err: unknown) {
+            if (cancelledRef.current) return;
+            const detail = (err as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
+            setError(typeof detail === 'string' ? detail : 'Could not check processing status.');
+            setUploading(false);
+        }
     };
 
     const handleUpload = async () => {
@@ -62,10 +141,11 @@ export default function DataIngestion() {
         }
         setUploading(true);
         setError(null);
+        setExtractedInvoice(null);
+        setJobState(null);
 
         try {
             if (activeTab === 'document') {
-                // PDF / CSV / text → parsed invoice data returned for review.
                 const formData = new FormData();
                 formData.append('file', file);
                 const res = await API.post('/upload/document', formData, {
@@ -75,38 +155,40 @@ export default function DataIngestion() {
                 const parsed = res.data?.parsed_data ?? {};
                 if (parsed.error) throw new Error(parsed.error);
                 const total = Number(parsed.total_amount ?? 0);
-                if (!total && !(parsed.invoice_number || parsed.seller || parsed.buyer)) {
+                if (!total && !(parsed.invoice_number || parsed.seller_name || parsed.seller || parsed.buyer_name || parsed.buyer)) {
                     setError("Couldn't extract anything useful from this document. Try a clearer scan.");
+                    setUploading(false);
                     return;
                 }
-                const description = [parsed.seller || parsed.buyer, parsed.invoice_number ? `Invoice ${parsed.invoice_number}` : null]
+                const party = parsed.seller_name || parsed.seller || parsed.buyer_name || parsed.buyer;
+                const description = [party, parsed.invoice_number ? `Invoice ${parsed.invoice_number}` : null]
                     .filter(Boolean).join(' — ');
                 setTransactions([{
-                    date: isoDate(parsed.issue_date),
+                    date: isoDate(parsed.issue_date || parsed.invoice_date),
                     description: description || 'Parsed document entry',
                     amount: total,
-                    direction: 'outflow',
+                    direction: parsed.direction === 'inflow' ? 'inflow' : 'outflow',
                 }]);
+                setUploading(false);
             } else {
-                // Photo of a bill → saved by the backend as a pending_review invoice.
+                // Queue background invoice OCR + AI extraction job (HTTP 202), then poll status.
                 const formData = new FormData();
                 formData.append('file', file);
-                const res = await API.post(`/upload/image?business_id=${businessId}`, formData, {
+                const res = await API.post('/jobs/invoice?workflow_status=pending_review', formData, {
                     headers: { 'Content-Type': 'multipart/form-data' },
-                    timeout: 180000,
+                    timeout: 30000,
                 });
-                const inv = res.data?.invoice;
-                setPendingReviewNote(
-                    inv
-                        ? `Saved for your review — ${inv.counterparty_name || 'unknown party'}, ₹${Number(inv.total_amount || 0).toLocaleString('en-IN')}${inv.invoice_number ? ` (${inv.invoice_number})` : ''}.`
-                        : 'Saved for your review.'
-                );
-                setFile(null);
+                const jobId: string | undefined = res.data?.job_id;
+                if (!jobId) {
+                    throw new Error('Server did not return a job identifier.');
+                }
+                setJobState({ jobId, status: res.data?.status || 'pending' });
+                void pollJobStatus(jobId);
             }
         } catch (err: unknown) {
             const detail = (err as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
-            setError(typeof detail === 'string' ? detail : 'Extraction failed. Please try again.');
-        } finally {
+            const msg = err instanceof Error ? err.message : null;
+            setError(typeof detail === 'string' ? detail : (msg || 'Extraction failed. Please try again.'));
             setUploading(false);
         }
     };
@@ -155,7 +237,7 @@ export default function DataIngestion() {
 
     const tabs: { key: TabType; label: string; hindi: string; icon: React.ElementType }[] = [
         { key: 'document', label: 'Document', hindi: 'कागज़ात', icon: FileText },
-        { key: 'image', label: 'Image / Receipt', hindi: 'तस्वीर', icon: ImageIcon },
+        { key: 'image', label: 'Invoice / Receipt OCR', hindi: 'तस्वीर', icon: ImageIcon },
     ];
 
     return (
@@ -195,17 +277,82 @@ export default function DataIngestion() {
                     </div>
                 )}
 
-                {/* Pending-review note (image flow) */}
-                {pendingReviewNote && (
-                    <div className="mb-6 p-4 rounded-xl bg-haldi/10 border border-haldi/30 flex items-start gap-3">
-                        <CheckCircle2 size={18} className="text-haldi flex-shrink-0 mt-0.5" />
+                {/* Background job processing indicator */}
+                {uploading && jobState && (
+                    <div className="mb-6 p-4 rounded-xl bg-neel/5 border border-neel/25 flex items-center gap-3">
+                        <Loader2 size={18} className="text-neel animate-spin flex-shrink-0" />
                         <div>
-                            <p className="text-sm font-semibold text-ink">Bill captured</p>
-                            <p className="text-xs text-ink-soft mt-0.5">
-                                {pendingReviewNote} Find it under{' '}
-                                <a href="/bills" className="font-semibold text-brand hover:underline">Bills to Review</a>{' '}
-                                to confirm it.
+                            <p className="text-sm font-semibold text-ink">
+                                {jobState.status === 'pending' ? 'Queued for OCR extraction…' : 'Reading invoice text & validating amounts…'}
                             </p>
+                            <p className="text-xs text-ink-faint mt-0.5">Job {jobState.jobId.slice(0, 8)} · status: {jobState.status}</p>
+                        </div>
+                    </div>
+                )}
+
+                {/* Extracted invoice result (OCR job completed) */}
+                {extractedInvoice && (
+                    <div className="mb-6 p-5 rounded-xl bg-brand/5 border border-brand/25 space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                                <CheckCircle2 size={18} className="text-brand" />
+                                <span className="text-sm font-semibold text-ink">
+                                    {extractedInvoice.duplicate ? 'Duplicate invoice detected (already saved)' : 'Invoice extracted & saved for review'}
+                                </span>
+                            </div>
+                            <Stamp tone={extractedInvoice.duplicate ? 'warn' : 'good'}>
+                                {extractedInvoice.invoice.payment_status || 'unknown'}
+                            </Stamp>
+                        </div>
+
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs bg-card p-3.5 rounded-lg border border-rule">
+                            <div>
+                                <p className="text-ink-faint">Party</p>
+                                <p className="font-semibold text-ink truncate">
+                                    {extractedInvoice.invoice.counterparty_name || extractedInvoice.invoice.seller_name || 'Unknown'}
+                                </p>
+                            </div>
+                            <div>
+                                <p className="text-ink-faint">Invoice #</p>
+                                <p className="font-semibold text-ink">{extractedInvoice.invoice.invoice_number || '—'}</p>
+                            </div>
+                            <div>
+                                <p className="text-ink-faint">Total</p>
+                                <p className="font-semibold text-ink tnum">
+                                    ₹{Number(extractedInvoice.invoice.total_amount || 0).toLocaleString('en-IN')}
+                                </p>
+                            </div>
+                            <div>
+                                <p className="text-ink-faint">Tax / GST</p>
+                                <p className="font-semibold text-ink tnum">
+                                    ₹{Number(extractedInvoice.invoice.tax_amount || 0).toLocaleString('en-IN')}
+                                </p>
+                            </div>
+                        </div>
+
+                        {(extractedInvoice.invoice.seller_gstin || extractedInvoice.invoice.buyer_gstin) && (
+                            <p className="text-xs text-ink-soft">
+                                {extractedInvoice.invoice.seller_gstin ? `Seller GSTIN: ${extractedInvoice.invoice.seller_gstin} ` : ''}
+                                {extractedInvoice.invoice.buyer_gstin ? `· Buyer GSTIN: ${extractedInvoice.invoice.buyer_gstin}` : ''}
+                            </p>
+                        )}
+
+                        {extractedInvoice.warnings.length > 0 && (
+                            <div className="p-3 rounded-lg bg-haldi/10 border border-haldi/30 text-xs text-ink-soft space-y-1">
+                                <p className="font-semibold text-haldi">Review notices:</p>
+                                {extractedInvoice.warnings.map((w, i) => (
+                                    <p key={i}>• {w}</p>
+                                ))}
+                            </div>
+                        )}
+
+                        <div className="flex items-center justify-between pt-1">
+                            <Link href="/bills" className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand hover:underline">
+                                Review & confirm in Bills to Review <ArrowRight size={13} />
+                            </Link>
+                            <GhostButton onClick={() => setExtractedInvoice(null)} className="!py-1.5 !px-3 text-xs">
+                                Upload another
+                            </GhostButton>
                         </div>
                     </div>
                 )}
@@ -236,7 +383,7 @@ export default function DataIngestion() {
                                 ref={fileInputRef}
                                 type="file"
                                 className="hidden"
-                                accept={activeTab === 'document' ? '.pdf,.csv,.txt' : 'image/*'}
+                                accept={activeTab === 'document' ? '.pdf,.csv,.txt' : '.jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf'}
                                 onChange={(e) => e.target.files?.[0] && handleFileSelect(e.target.files[0])}
                             />
                             <div className="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-paper-2 mb-3">
@@ -250,10 +397,10 @@ export default function DataIngestion() {
                             ) : (
                                 <div>
                                     <p className="text-sm font-semibold text-ink">
-                                        Drop your {activeTab === 'document' ? 'document' : 'receipt photo'} here
+                                        Drop your {activeTab === 'document' ? 'document' : 'invoice photo or PDF'} here
                                     </p>
                                     <p className="text-xs text-ink-faint mt-1">
-                                        or click to browse — {activeTab === 'document' ? 'PDF, CSV, TXT' : 'JPG, PNG'}
+                                        or click to browse — {activeTab === 'document' ? 'PDF, CSV, TXT' : 'JPG, JPEG, PNG, WebP, PDF'}
                                     </p>
                                 </div>
                             )}
@@ -263,7 +410,7 @@ export default function DataIngestion() {
                             <div className="mt-4 flex justify-end">
                                 <PrimaryButton onClick={handleUpload} disabled={uploading || !ready}>
                                     {uploading ? <Loader2 size={15} className="animate-spin" /> : <Upload size={15} />}
-                                    {uploading ? 'Extracting…' : activeTab === 'document' ? 'Extract Transactions' : 'Capture Bill'}
+                                    {uploading ? 'Processing…' : activeTab === 'document' ? 'Extract Transactions' : 'Extract & Save for Review'}
                                 </PrimaryButton>
                             </div>
                         )}

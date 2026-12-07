@@ -4,8 +4,8 @@ import React, { useState, useRef, useEffect } from 'react';
 import { API } from '../../lib/api';
 import { PitchdeckResponse } from '../../types';
 import gsap from 'gsap';
-import { Presentation, Share2, Printer, Loader2, Sparkles } from 'lucide-react';
-import { PageHeader, Stamp, PrimaryButton, GhostButton, EmptyState } from '../../components/ui';
+import { Presentation, Share2, Printer, Loader2, Sparkles, AlertTriangle } from 'lucide-react';
+import { PageHeader, Stamp, PrimaryButton, GhostButton, EmptyState, Alert } from '../../components/ui';
 import { useBusiness } from '../../lib/useBusiness';
 
 const MOCK_DECK: PitchdeckResponse = {
@@ -57,21 +57,32 @@ const MOCK_DECK: PitchdeckResponse = {
 export default function PitchdeckPage() {
     const { businessId } = useBusiness();
     const [deck, setDeck] = useState<PitchdeckResponse | null>(null);
+    const [isDemoPreview, setIsDemoPreview] = useState(false);
     const [loading, setLoading] = useState(false);
+    const [error, setError] = useState<string | null>(null);
     const containerRef = useRef<HTMLDivElement>(null);
 
     const generateDeck = async () => {
         if (businessId == null) return;
         setLoading(true);
+        setError(null);
+        setIsDemoPreview(false);
         try {
             const res = await API.post('/pitchdeck/generate', { business_id: businessId });
             setDeck(res.data);
-        } catch {
-            console.warn("Pitchdeck generation failed, using mock data for demo.");
-            setDeck(MOCK_DECK);
+        } catch (err: unknown) {
+            const detail = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
+            setError(typeof detail === 'string' ? detail : 'Could not generate pitch deck from your books right now.');
+            setDeck(null);
         } finally {
             setLoading(false);
         }
+    };
+
+    const loadDemoPreview = () => {
+        setError(null);
+        setIsDemoPreview(true);
+        setDeck(MOCK_DECK);
     };
 
     useEffect(() => {
@@ -113,6 +124,27 @@ export default function PitchdeckPage() {
                     {loading ? 'Crafting…' : 'Create my deck'}
                 </PrimaryButton>
             </PageHeader>
+
+            {error && (
+                <div className="mb-6">
+                    <Alert tone="danger" title="Pitch deck unavailable" icon={AlertTriangle}>
+                        <div className="flex flex-wrap items-center justify-between gap-3 mt-1">
+                            <span>{error}</span>
+                            <GhostButton onClick={loadDemoPreview} className="!py-1.5 !px-3 text-xs">
+                                Preview sample layout
+                            </GhostButton>
+                        </div>
+                    </Alert>
+                </div>
+            )}
+
+            {isDemoPreview && (
+                <div className="mb-6">
+                    <Alert tone="warning" title="Sample preview only">
+                        Showing sample demo slides — these numbers do not come from your ledger.
+                    </Alert>
+                </div>
+            )}
 
             {!deck && !loading && (
                 <EmptyState

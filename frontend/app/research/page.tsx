@@ -6,7 +6,7 @@ import {
     Search, Globe, TrendingUp, AlertTriangle, FileText, ExternalLink,
     ChevronDown, ChevronUp, Target, Users, Lightbulb, Loader2
 } from 'lucide-react';
-import { PageHeader, Stamp, SectionLabel, PrimaryButton, EmptyState } from '../../components/ui';
+import { PageHeader, Stamp, SectionLabel, PrimaryButton, GhostButton, EmptyState, Alert } from '../../components/ui';
 import { useBusiness } from '../../lib/useBusiness';
 
 interface MarketInsight {
@@ -100,6 +100,7 @@ const RELEVANCE_CONFIG: Record<string, { label: string; cls: string }> = {
 export default function ResearchPage() {
     const { businessId } = useBusiness();
     const [report, setReport] = useState<ResearchReport | null>(null);
+    const [isDemoPreview, setIsDemoPreview] = useState(false);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [activeFilter, setActiveFilter] = useState<string>('all');
@@ -109,19 +110,27 @@ export default function ResearchPage() {
         if (businessId == null) return;
         setLoading(true);
         setError(null);
+        setIsDemoPreview(false);
         try {
             const res = await API.get(`/research/${businessId}`, { timeout: 120000 });
             if (res.data) {
                 setReport(res.data);
             } else {
-                setReport(MOCK_REPORT);
+                setError('Market research returned no data. Please try again.');
             }
-        } catch {
-            console.warn("Research failed, using mock data for demo.");
-            setReport(MOCK_REPORT);
+        } catch (err: unknown) {
+            const detail = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
+            setError(typeof detail === 'string' ? detail : 'Market research service is currently unavailable.');
+            setReport(null);
         } finally {
             setLoading(false);
         }
+    };
+
+    const loadDemoPreview = () => {
+        setError(null);
+        setIsDemoPreview(true);
+        setReport(MOCK_REPORT);
     };
 
     const filteredInsights = report?.market_insights.filter(
@@ -144,9 +153,23 @@ export default function ResearchPage() {
             </PageHeader>
 
             {error && (
-                <div className="mb-6 p-4 rounded-xl bg-danger/5 border border-danger/25 text-danger text-sm font-medium flex items-center gap-2">
-                    <AlertTriangle size={16} />
-                    {error}
+                <div className="mb-6">
+                    <Alert tone="danger" title="Market research unavailable" icon={AlertTriangle}>
+                        <div className="flex flex-wrap items-center justify-between gap-3 mt-1">
+                            <span>{error}</span>
+                            <GhostButton onClick={loadDemoPreview} className="!py-1.5 !px-3 text-xs">
+                                Preview sample report
+                            </GhostButton>
+                        </div>
+                    </Alert>
+                </div>
+            )}
+
+            {isDemoPreview && (
+                <div className="mb-6">
+                    <Alert tone="warning" title="Sample preview only">
+                        Showing sample demo market report — not live research for your business.
+                    </Alert>
                 </div>
             )}
 

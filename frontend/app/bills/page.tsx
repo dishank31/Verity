@@ -1,10 +1,11 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { API } from '../../lib/api';
 import {
     ReceiptText, CheckCircle2, XCircle, Loader2, ImageIcon,
-    ArrowRight,
+    ArrowRight, AlertTriangle,
 } from 'lucide-react';
 import { PageHeader, SectionLabel, Stamp, formatINR, PrimaryButton, DangerButton, EmptyState, LoadingCard, Alert } from '../../components/ui';
 import { useBusiness } from '../../lib/useBusiness';
@@ -14,7 +15,10 @@ import { useBusiness } from '../../lib/useBusiness';
 interface PendingInvoice {
     id: number;
     counterparty_name: string | null;
+    seller_gstin?: string | null;
+    buyer_gstin?: string | null;
     invoice_number: string | null;
+    subtotal?: number;
     total_amount: number;
     tax_amount: number;
     issue_date: string | null;
@@ -22,6 +26,35 @@ interface PendingInvoice {
     direction: string;
     payment_status: string;
     source_file_path: string | null;
+    validation_warnings?: string[] | null;
+}
+
+function ProtectedBillImage({ invoiceId, alt }: { invoiceId: number; alt: string }) {
+    const [src, setSrc] = useState<string | null>(null);
+    const [failed, setFailed] = useState(false);
+
+    useEffect(() => {
+        let active = true;
+        let objectUrl: string | null = null;
+        API.get(`/upload/${invoiceId}/file`, { responseType: 'blob' })
+            .then((res) => {
+                if (!active) return;
+                objectUrl = URL.createObjectURL(res.data);
+                setSrc(objectUrl);
+            })
+            .catch(() => {
+                if (active) setFailed(true);
+            });
+        return () => {
+            active = false;
+            if (objectUrl) URL.revokeObjectURL(objectUrl);
+        };
+    }, [invoiceId]);
+
+    if (failed) return <ImageIcon size={28} className="text-ink-faint" />;
+    if (!src) return <Loader2 size={20} className="animate-spin text-ink-faint" />;
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img src={src} alt={alt} className="w-full h-full object-cover" />;
 }
 
 function fmtDate(iso: string | null): string {
@@ -31,7 +64,8 @@ function fmtDate(iso: string | null): string {
 }
 
 export default function BillsPage() {
-    const { businessId, ready } = useBusiness();
+    const router = useRouter();
+    const { ready } = useBusiness();
     const [invoices, setInvoices] = useState<PendingInvoice[] | null>(null);
     const [busyId, setBusyId] = useState<number | null>(null);
     const [notice, setNotice] = useState<string | null>(null);
@@ -47,8 +81,7 @@ export default function BillsPage() {
 
     useEffect(() => {
         if (ready) void loadPending();
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [ready]);
+    }, [ready, loadPending]);
 
     const act = async (inv: PendingInvoice, action: 'confirm' | 'reject') => {
         setBusyId(inv.id);
@@ -58,7 +91,7 @@ export default function BillsPage() {
             setInvoices(prev => (prev ?? []).filter(i => i.id !== inv.id));
             setNotice(
                 action === 'confirm'
-                    ? `Added to your books — ${formatINR(inv.total_amount)}${inv.direction === 'outflow' ? ' paid out' : ' received'}${inv.counterparty_name ? ` for ${inv.counterparty_name}` : ''}.`
+                    ? `Confirmed — ${formatINR(inv.total_amount)}${inv.direction === 'outflow' ? ' payable' : ' receivable'}${inv.counterparty_name ? ` (${inv.counterparty_name})` : ''}.`
                     : `Discarded. It won't appear in your books.`
             );
         } catch {
@@ -89,7 +122,7 @@ export default function BillsPage() {
                     icon={ReceiptText}
                     title="Nothing waiting right now"
                     description='Photograph a bill from your Home page ("Add to your books") and it will appear here for a quick check.'
-                    action={<PrimaryButton onClick={() => window.location.href = '/home'}>
+                    action={<PrimaryButton onClick={() => router.push('/home')}>
                         Go Home <ArrowRight size={15} />
                     </PrimaryButton>}
                 />
@@ -101,22 +134,17 @@ export default function BillsPage() {
                         {invoices.map((inv) => (
                             <div key={inv.id} className="card overflow-hidden fade-up">
                                 <div className="grid sm:grid-cols-[180px_1fr]">
-                                    {/* The original photo */}
                                     <div className="bg-paper-2 border-b sm:border-b-0 sm:border-r border-rule min-h-[140px] flex items-center justify-center">
                                         {inv.source_file_path ? (
-                                            // eslint-disable-next-line @next/next/no-img-element
-                                            <img
-                                                src={`${API.defaults.baseURL}/upload/${inv.id}/file`}
+                                            <ProtectedBillImage
+                                                invoiceId={inv.id}
                                                 alt={inv.counterparty_name ? `Bill photo for ${inv.counterparty_name}` : 'Bill photo'}
-                                                loading="lazy"
-                                                className="w-full h-full object-cover"
                                             />
                                         ) : (
                                             <ImageIcon size={28} className="text-ink-faint" />
                                         )}
                                     </div>
 
-                                    {/* What Verity read */}
                                     <div className="p-5">
                                         <div className="flex items-start justify-between gap-3 mb-3">
                                             <div>
@@ -129,7 +157,7 @@ export default function BillsPage() {
                                                 </p>
                                             </div>
                                             <Stamp tone={inv.direction === 'outflow' ? 'attention' : 'good'}>
-                                                {inv.direction === 'outflow' ? 'You paid' : 'You received'}
+                                                {inv.direction === 'outflow' ? 'You paid / owe' : 'You receive'}
                                             </Stamp>
                                         </div>
 
@@ -138,8 +166,16 @@ export default function BillsPage() {
                                         </p>
                                         <p className="hint-text mt-1">
                                             Due {fmtDate(inv.due_date)}
-                                            · Read by Verity — please double-check the amount before confirming.
+                                            {inv.tax_amount ? ` · Tax ${formatINR(inv.tax_amount)}` : ''}
+                                            {inv.seller_gstin ? ` · GSTIN ${inv.seller_gstin}` : ''}
                                         </p>
+
+                                        {inv.validation_warnings && inv.validation_warnings.length > 0 && (
+                                            <div className="mt-2 p-2.5 rounded-lg bg-haldi/10 border border-haldi/30 text-xs text-ink-soft flex items-start gap-2">
+                                                <AlertTriangle size={14} className="text-haldi flex-shrink-0 mt-0.5" />
+                                                <span>{inv.validation_warnings[0]}</span>
+                                            </div>
+                                        )}
 
                                         <div className="flex gap-2 mt-4">
                                             <PrimaryButton
