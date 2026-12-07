@@ -1,8 +1,9 @@
 import json
 from typing import Dict
 
-from utils.llm import generate_content
+from utils.llm import generate_content, generate_validated_content
 from utils.logger import get_logger
+from schemas.ai_outputs import InsightResponse
 
 logger = get_logger(__name__)
 
@@ -29,19 +30,18 @@ CRITICAL RULES:
 Return ONLY JSON.
 """
 
+
 def generate_insights(metrics: Dict) -> Dict:
-    """
-    Generates insights based on pre-computed metrics.
-    """
-    content = json.dumps(metrics, indent=2)
-    result = generate_content(INSIGHT_SUMMARIZATION_PROMPT, content, task_type="parsing")
+    """Generates validated insights based on pre-computed metrics."""
+    content = json.dumps(metrics, indent=2, default=str)
+    result = generate_validated_content(
+        INSIGHT_SUMMARIZATION_PROMPT,
+        content,
+        InsightResponse,
+        task_type="parsing",
+        generator_fn=generate_content,
+    )
     if not result or "error" in result:
-        logger.warning(f"Insight Agent Error: {result.get('error', 'Unknown')}. Returning empty.")
-        return {"insights": []}
-    # Drop any items that look like they contain invented currency figures
-    # not present in the input metrics (hallucination guard).
-    cleaned = []
-    for item in result.get("insights", []):
-        if isinstance(item, dict) and item.get("title") and item.get("description"):
-            cleaned.append(item)
-    return {"insights": cleaned}
+        logger.warning(f"Insight Agent unavailable: {(result or {}).get('error', 'Unknown')}. Returning empty.")
+        return {"insights": [], "ai_status": (result or {}).get("ai_status", "unavailable")}
+    return result

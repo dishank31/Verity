@@ -5,9 +5,10 @@ then analyzes scraped web data to produce structured market insights.
 
 import json
 from typing import Dict, Any, List
-from utils.llm import generate_content
+from utils.llm import generate_content, generate_validated_content
 from utils.research_scraper import run_scraper
 from utils.logger import get_logger
+from schemas.ai_outputs import ResearchQueriesResponse, ResearchAnalysisResponse
 
 logger = get_logger(__name__)
 
@@ -69,11 +70,17 @@ Rules:
 
 def _generate_search_queries(business_context: Dict) -> List[str]:
     """
-    Uses Gemini to generate targeted search queries based on business profile.
+    Uses validated LLM output to generate targeted search queries based on business profile.
     """
-    result = generate_content(QUERY_GENERATION_PROMPT, json.dumps(business_context, indent=2), task_type="parsing")
+    result = generate_validated_content(
+        QUERY_GENERATION_PROMPT,
+        json.dumps(business_context, indent=2),
+        ResearchQueriesResponse,
+        task_type="parsing",
+        generator_fn=generate_content,
+    )
 
-    if result and "queries" in result:
+    if result and "queries" in result and "error" not in result:
         logger.info(f"Generated {len(result['queries'])} search queries")
         return result["queries"]
 
@@ -125,9 +132,15 @@ def run_market_research(business_context: Dict) -> Dict[str, Any]:
         "total_sources": scraped_data["total_sources_scraped"],
     }
 
-    # Step 4: Analyze with Gemini
+    # Step 4: Analyze with LLM + validate
     logger.info(f"Analyzing {scraped_data['total_sources_scraped']} scraped sources with LLM...")
-    result = generate_content(RESEARCH_ANALYSIS_PROMPT, json.dumps(analysis_input, indent=2, default=str), task_type="heavy_text")
+    result = generate_validated_content(
+        RESEARCH_ANALYSIS_PROMPT,
+        json.dumps(analysis_input, indent=2, default=str),
+        ResearchAnalysisResponse,
+        task_type="heavy_text",
+        generator_fn=generate_content,
+    )
 
     if not result or "error" in result:
         logger.error(f"Research analysis failed: {result}. Using fallback data.")

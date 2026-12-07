@@ -1,6 +1,7 @@
 import json
-from typing import List, Dict, Any
-from utils.llm import generate_content
+from typing import Dict, Any
+from utils.llm import generate_content, generate_validated_content
+from schemas.ai_outputs import LedgerMatchResponse, TransactionCategoryResponse
 
 LEDGER_MAPPING_PROMPT = """
 You are an expert accounting assistant.
@@ -22,29 +23,43 @@ Input: Transaction description & metadata.
 Output: STRICT JSON:
 {
   "category": "string",
-  "sub_category": "string",
+  "sub_category": "string" | null,
   "tax_code": "string" | null
 }
 Categorize expense/income accurately.
 Return ONLY JSON.
 """
 
-def match_ledger_entry(transaction_data: Dict, db_snapshot: Dict) -> Dict:
+
+def match_ledger_entry(transaction_data: Dict, db_snapshot: Dict) -> Dict[str, Any]:
     """
     Matches a parsed transaction to existing contacts and invoices.
     """
     content = json.dumps({
         "transaction": transaction_data,
-        "snapshot": db_snapshot
-    }, indent=2)
-    return generate_content(LEDGER_MAPPING_PROMPT, content, task_type="parsing")
+        "snapshot": db_snapshot,
+    }, indent=2, default=str)
+    return generate_validated_content(
+        LEDGER_MAPPING_PROMPT,
+        content,
+        LedgerMatchResponse,
+        task_type="parsing",
+        generator_fn=generate_content,
+    )
 
-def categorize_transaction(description: str, metadata: Dict) -> Dict:
+
+def categorize_transaction(description: str, metadata: Dict) -> Dict[str, Any]:
     """
     Categorizes a transaction based on description.
     """
     content = json.dumps({
         "description": description,
-        "metadata": metadata
-    }, indent=2)
-    return generate_content(CATEGORISATION_PROMPT, content, task_type="parsing")
+        "metadata": metadata,
+    }, indent=2, default=str)
+    return generate_validated_content(
+        CATEGORISATION_PROMPT,
+        content,
+        TransactionCategoryResponse,
+        task_type="parsing",
+        generator_fn=generate_content,
+    )

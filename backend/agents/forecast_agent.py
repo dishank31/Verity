@@ -1,8 +1,9 @@
 import json
 from typing import Dict
 
-from utils.llm import generate_content
+from utils.llm import generate_content, generate_validated_content
 from utils.logger import get_logger
+from schemas.ai_outputs import ForecastExplanationResponse
 
 logger = get_logger(__name__)
 
@@ -15,28 +16,27 @@ Output: STRICT JSON:
   "key_drivers": ["string"],
   "recommendations": ["string"]
 }
-Explain why cashflow is trending up/down. Suggest actions.
+Explain why cashflow is trending up/down. Suggest actions. Use only numbers from input data.
 Return ONLY JSON.
 """
 
-def _fallback(forecast_data: Dict) -> Dict:
-    """Deterministic explanation from the computed projection.
 
-    Uses only the numbers Verity calculated from the ledger — nothing is
-    invented, so this is safe to show even with AI fully unavailable.
-    """
+def _fallback(forecast_data: Dict) -> Dict:
+    """Deterministic explanation from the computed projection."""
     proj = forecast_data.get("projection") or {}
     trend = proj.get("trend", "steady")
     if not proj:
-        return {
-            "summary": "There isn't enough recorded history yet for a reliable projection. Keep adding entries and a clear picture will build up quickly.",
-            "key_drivers": ["Recorded inflows", "Recorded outflows"],
-            "recommendations": [
+        validated = ForecastExplanationResponse(
+            summary="There isn't enough recorded history yet for a reliable projection. Keep adding entries and a clear picture will build up quickly.",
+            key_drivers=["Recorded inflows", "Recorded outflows"],
+            recommendations=[
                 "Photograph bills as you get them so nothing is missed.",
-                "Send reminders early — polite nudges recover faster."
+                "Send reminders early — polite nudges recover faster.",
             ],
-            "trend": "steady",
-        }
+            trend="steady",
+            ai_status="fallback",
+        )
+        return validated.model_dump(mode="json")
 
     direction = {
         "improving": "has been improving",
@@ -57,21 +57,32 @@ def _fallback(forecast_data: Dict) -> Dict:
     else:
         recs.insert(0, "Set aside part of the expected surplus for slow weeks.")
 
-    return {"summary": summary, "key_drivers": ["Recent sales", "Regular expenses"],
-            "recommendations": recs[:3], "trend": trend,
-            "projection": proj}
+    validated = ForecastExplanationResponse(
+        summary=summary,
+        key_drivers=["Recent sales", "Regular expenses"],
+        recommendations=recs[:3],
+        trend=trend,
+        projection=proj,
+        ai_status="fallback",
+    )
+    return validated.model_dump(mode="json")
 
 
 def explain_forecast(forecast_data: Dict) -> Dict:
-    """
-    Explains a cashflow forecast.
-    """
-    content = json.dumps(forecast_data, indent=2)
-    result = generate_content(FORECAST_EXPLANATION_PROMPT, content, task_type="heavy_text")
+    """Explains a cashflow forecast using validated LLM output or deterministic fallback."""
+    content = json.dumps(forecast_data, indent=2, default=str)
+    result = generate_validated_content(
+        FORECAST_EXPLANATION_PROMPT,
+        content,
+        ForecastExplanationResponse,
+        task_type="heavy_text",
+        generator_fn=generate_content,
+    )
     if not result or "error" in result or "summary" not in result:
         logger.warning("Forecast LLM unavailable; using deterministic explanation.")
         return _fallback(forecast_data)
-    # Never trust the model's arithmetic: keep our computed projection fields
-    # authoritative in the response.
+    # Never trust the model's arithmetic: keep our computed projection fields authoritative.
     result["projection"] = forecast_data.get("projection")
+    if not result.get("trend") and isinstance(forecast_data.get("projection"), dict):
+        result["trend"] = forecast_data["projection"].get("trend")
     return result
