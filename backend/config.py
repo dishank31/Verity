@@ -94,8 +94,11 @@ class Settings:
     S3_BUCKET_NAME = os.getenv("S3_BUCKET_NAME", "receipts")
     S3_REGION = os.getenv("S3_REGION", "ap-southeast-2")
 
-    # Cookie settings
-    COOKIE_SECURE = os.getenv("COOKIE_SECURE", "false").lower() == "true"  # True in production (HTTPS)
+    # Cookie settings (default Secure=true in production)
+    COOKIE_SECURE = os.getenv(
+        "COOKIE_SECURE",
+        "true" if IS_PRODUCTION else "false",
+    ).lower() == "true"
     COOKIE_SAMESITE = os.getenv("COOKIE_SAMESITE", "lax")
     REFRESH_COOKIE_NAME = os.getenv("REFRESH_COOKIE_NAME", "verity_refresh")
 

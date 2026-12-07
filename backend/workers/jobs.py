@@ -250,7 +250,7 @@ def process_job_by_id(job_id: str) -> Optional[str]:
         if job is None:
             logger.warning(f"Worker could not find job_id={job_id}")
             return None
-        if job.status in ("completed", "failed"):
+        if job.status in ("completed", "failed", "processing"):
             return job.status
 
         staged_path = (job.payload_meta or {}).get("staged_path")
@@ -320,6 +320,20 @@ def process_job_by_id(job_id: str) -> Optional[str]:
 def compute_file_idempotency_key(business_id: int, job_type: str, data: bytes, extra: str = "") -> str:
     digest = hashlib.sha256(data).hexdigest()
     return hashlib.sha256(f"{business_id}|{job_type}|{digest}|{extra}".encode("utf-8")).hexdigest()
+
+
+def recover_pending_jobs(limit: int = 50) -> int:
+    """Re-dispatch any pending jobs left in the DB (e.g. after an API restart)."""
+    with Session(get_worker_engine()) as session:
+        pending_ids = session.exec(
+            select(BackgroundJob.job_id)
+            .where(BackgroundJob.status == "pending")
+            .order_by(BackgroundJob.created_at.asc())  # type: ignore[attr-defined]
+            .limit(limit)
+        ).all()
+    for jid in pending_ids:
+        dispatch_job(jid)
+    return len(pending_ids)
 
 
 def stop_worker() -> None:

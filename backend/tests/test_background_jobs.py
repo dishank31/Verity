@@ -109,18 +109,79 @@ def test_scheduler_recomputes_overdue_and_recovers_stale_jobs(session):
         business_id=1,
         job_type="invoice_ocr",
         status="processing",
+        attempts=3,
+        max_attempts=3,
+        started_at=datetime.utcnow() - timedelta(minutes=30),
+    )
+    recoverable_job = BackgroundJob(
+        job_id="stale-retry-1",
+        business_id=1,
+        job_type="pitchdeck",
+        status="processing",
+        attempts=1,
+        max_attempts=3,
         started_at=datetime.utcnow() - timedelta(minutes=30),
     )
     session.add(inv)
     session.add(stale_job)
+    session.add(recoverable_job)
     session.commit()
 
     updated = worker_scheduler.recompute_all_overdue_invoices(session)
     recovered = worker_scheduler.recover_stale_jobs(session, timeout_seconds=60)
     session.refresh(inv)
     session.refresh(stale_job)
+    session.refresh(recoverable_job)
 
     assert updated == 1
     assert inv.payment_status == "overdue"
-    assert recovered == 1
+    assert recovered == 2
     assert stale_job.status == "failed"
+    assert recoverable_job.status == "pending"
+
+
+def test_concurrent_jobs_and_restart_recovery(client, session, monkeypatch):
+    headers = _auth(client, email="conc@example.com", name="Conc Biz")
+    from agents import pitchdeck_agent
+    monkeypatch.setattr(
+        pitchdeck_agent,
+        "generate_content",
+        lambda *a, **k: {"title": "Async Deck", "subtitle": "Sub", "slides": [{"title": "S1", "bullets": ["B1"]}]},
+    )
+
+    # Enqueue 3 concurrent pitchdeck jobs via real ThreadPoolExecutor
+    job_ids = []
+    for i in range(3):
+        r = client.post(f"/jobs/pitchdeck?refresh=true", headers=headers)
+        assert r.status_code == 202
+        job_ids.append(r.json()["job_id"])
+
+    # Wait briefly for embedded ThreadPoolExecutor workers to finish
+    import time
+    for _ in range(40):
+        statuses = [client.get(f"/jobs/{jid}", headers=headers).json()["status"] for jid in job_ids]
+        if all(s == "completed" for s in statuses):
+            break
+        time.sleep(0.1)
+    assert all(s == "completed" for s in statuses), f"Expected all completed, got {statuses}"
+
+    # Simulate an API restart with a pending job in the DB
+    me = client.get("/auth/me", headers=headers).json()
+    pending_job = BackgroundJob(
+        job_id="restart-pending-1",
+        business_id=me["business"]["id"],
+        job_type="pitchdeck",
+        status="pending",
+        payload_meta={"refresh": True},
+    )
+    session.add(pending_job)
+    session.commit()
+
+    dispatched = worker_jobs.recover_pending_jobs()
+    assert dispatched >= 1
+    for _ in range(40):
+        st = client.get("/jobs/restart-pending-1", headers=headers).json()["status"]
+        if st == "completed":
+            break
+        time.sleep(0.1)
+    assert st == "completed"

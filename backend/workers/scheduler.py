@@ -1,4 +1,5 @@
 """Periodic maintenance scheduler for invoice status recomputation and stale job recovery."""
+import os
 import threading
 from datetime import datetime, timedelta
 from typing import Dict
@@ -58,11 +59,17 @@ def recover_stale_jobs(session: Session, timeout_seconds: int | None = None) -> 
     ).all()
     recovered = 0
     for job in stale:
-        job.status = "failed"
-        job.error_message = f"Job timed out after {limit}s."
-        job.completed_at = datetime.utcnow()
+        staged_path = (job.payload_meta or {}).get("staged_path")
+        has_input = (not staged_path) or os.path.exists(staged_path)
+        if job.attempts < job.max_attempts and has_input:
+            job.status = "pending"
+            job.error_message = f"Recovered stale job after {limit}s timeout; queued for retry."
+        else:
+            job.status = "failed"
+            job.error_message = f"Job timed out after {limit}s."
+            job.completed_at = datetime.utcnow()
+            cleanup_staged_file(staged_path)
         session.add(job)
-        cleanup_staged_file((job.payload_meta or {}).get("staged_path"))
         recovered += 1
     if recovered:
         session.commit()

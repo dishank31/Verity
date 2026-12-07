@@ -17,7 +17,7 @@ from routers import (
     enrichment, risk, forecast, reports, webhooks, auth, upload,
     research, verification, ai_usage, jobs,
 )
-from workers.jobs import stop_worker
+from workers.jobs import recover_pending_jobs, stop_worker
 from workers.scheduler import start_scheduler, stop_scheduler
 
 logger = get_logger(__name__)
@@ -39,6 +39,7 @@ async def lifespan(app: FastAPI):
             else:
                 logger.info("Database already has data; skipping auto-seed.")
     if settings.EMBEDDED_WORKER_ENABLED:
+        recover_pending_jobs()
         start_scheduler(interval_seconds=300)
     yield
     stop_scheduler()

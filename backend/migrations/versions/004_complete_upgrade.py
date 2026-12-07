@@ -8,7 +8,7 @@ Non-destructive migration extending existing tables and adding backgroundjob / a
 """
 from typing import Sequence, Union
 
-from alembic import op
+from alembic import context, op
 import sqlalchemy as sa
 import sqlmodel
 
@@ -20,16 +20,22 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def _existing_tables(bind) -> set[str]:
+    if context.is_offline_mode():
+        return set()
     insp = sa.inspect(bind)
     return set(insp.get_table_names())
 
 
 def _existing_columns(bind, table_name: str) -> set[str]:
+    if context.is_offline_mode():
+        return set()
     insp = sa.inspect(bind)
     return {c["name"] for c in insp.get_columns(table_name)}
 
 
 def _existing_indexes(bind, table_name: str) -> set[str]:
+    if context.is_offline_mode():
+        return set()
     insp = sa.inspect(bind)
     return {ix["name"] for ix in insp.get_indexes(table_name)}
 
