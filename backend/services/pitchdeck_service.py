@@ -69,7 +69,8 @@ def compute_business_metrics(session: Session, business_id: int) -> Dict:
             due = due.replace(tzinfo=timezone.utc)
         is_overdue = now_utc > due or inv.status == "overdue" or inv.payment_status == "overdue"
         if is_overdue:
-            overdue_amount += inv.total_amount
+            paid = getattr(inv, "paid_amount", 0.0) or 0.0
+            overdue_amount += max(0.0, inv.total_amount - paid)
 
     metrics = {
         "business_id": business.id,

@@ -64,53 +64,88 @@ def upgrade() -> None:
     op.create_index(op.f('ix_invoice_new_business_id'), 'invoice_new', ['business_id'], unique=False)
 
     # ---- 2. Copy legacy rows across (best-effort mapping) ----
-    bind.execute(sa.text("""
-        INSERT INTO invoice_new (
-            id, business_id, direction, counterparty_name, counterparty_type,
-            invoice_number, issue_date, due_date, subtotal, tax_amount,
-            total_amount, payment_status, line_items, raw_text, source,
-            source_file_path, parsed_by, status, confidence, contact_id,
-            created_at, confirmed_at
+    if bind.dialect.name == "postgresql":
+        bind.execute(sa.text("""
+            INSERT INTO invoice_new (
+                id, business_id, direction, counterparty_name, counterparty_type,
+                invoice_number, issue_date, due_date, subtotal, tax_amount,
+                total_amount, payment_status, line_items, raw_text, source,
+                source_file_path, parsed_by, status, confidence, contact_id,
+                created_at, confirmed_at
+            )
+            SELECT
+                id,
+                business_id,
+                CASE WHEN type IN ('inflow', 'outflow') THEN type ELSE 'outflow' END,
+                NULL, NULL,
+                NULL, NULL,
+                due_date::timestamp,
+                0.0, 0.0,
+                amount,
+                'unknown',
+                NULL,
+                description,
+                'upload',
+                NULL, NULL,
+                CASE WHEN status IN ('pending_review', 'confirmed', 'rejected')
+                     THEN status ELSE 'confirmed' END,
+                NULL,
+                contact_id,
+                NOW(),
+                NULL
+            FROM invoice
+        """))
+
+        # ---- 3. Keep the PK sequence ahead of the copied ids ----
+        bind.execute(sa.text("""
+            SELECT setval(pg_get_serial_sequence('invoice_new', 'id'),
+                          COALESCE((SELECT MAX(id) FROM invoice_new), 1))
+        """))
+
+        # ---- 4. Drop the FK from transaction -> invoice, swap tables, re-add ----
+        op.drop_constraint('transaction_invoice_id_fkey', 'transaction', type_='foreignkey')
+        op.drop_table('invoice')
+        op.rename_table('invoice_new', 'invoice')
+        op.create_index(op.f('ix_invoice_business_id'), 'invoice', ['business_id'], unique=False)
+        op.drop_index(op.f('ix_invoice_new_business_id'), table_name='invoice')
+        op.create_foreign_key(
+            'transaction_invoice_id_fkey', 'transaction', 'invoice',
+            ['invoice_id'], ['id'],
         )
-        SELECT
-            id,
-            business_id,
-            CASE WHEN type IN ('inflow', 'outflow') THEN type ELSE 'outflow' END,
-            NULL, NULL,
-            NULL, NULL,
-            due_date::timestamp,
-            0.0, 0.0,
-            amount,
-            'unknown',
-            NULL,
-            description,
-            'upload',
-            NULL, NULL,
-            CASE WHEN status IN ('pending_review', 'confirmed', 'rejected')
-                 THEN status ELSE 'confirmed' END,
-            NULL,
-            contact_id,
-            NOW(),
-            NULL
-        FROM invoice
-    """))
-
-    # ---- 3. Keep the PK sequence ahead of the copied ids ----
-    bind.execute(sa.text("""
-        SELECT setval(pg_get_serial_sequence('invoice_new', 'id'),
-                      COALESCE((SELECT MAX(id) FROM invoice_new), 1))
-    """))
-
-    # ---- 4. Drop the FK from transaction -> invoice, swap tables, re-add ----
-    op.drop_constraint('transaction_invoice_id_fkey', 'transaction', type_='foreignkey')
-    op.drop_table('invoice')
-    op.rename_table('invoice_new', 'invoice')
-    op.create_index(op.f('ix_invoice_business_id'), 'invoice', ['business_id'], unique=False)
-    op.drop_index(op.f('ix_invoice_new_business_id'), table_name='invoice')
-    op.create_foreign_key(
-        'transaction_invoice_id_fkey', 'transaction', 'invoice',
-        ['invoice_id'], ['id'],
-    )
+    else:
+        bind.execute(sa.text("""
+            INSERT INTO invoice_new (
+                id, business_id, direction, counterparty_name, counterparty_type,
+                invoice_number, issue_date, due_date, subtotal, tax_amount,
+                total_amount, payment_status, line_items, raw_text, source,
+                source_file_path, parsed_by, status, confidence, contact_id,
+                created_at, confirmed_at
+            )
+            SELECT
+                id,
+                business_id,
+                CASE WHEN type IN ('inflow', 'outflow') THEN type ELSE 'outflow' END,
+                NULL, NULL,
+                NULL, NULL,
+                due_date,
+                0.0, 0.0,
+                amount,
+                'unknown',
+                NULL,
+                description,
+                'upload',
+                NULL, NULL,
+                CASE WHEN status IN ('pending_review', 'confirmed', 'rejected')
+                     THEN status ELSE 'confirmed' END,
+                NULL,
+                contact_id,
+                CURRENT_TIMESTAMP,
+                NULL
+            FROM invoice
+        """))
+        op.drop_table('invoice')
+        op.rename_table('invoice_new', 'invoice')
+        op.create_index(op.f('ix_invoice_business_id'), 'invoice', ['business_id'], unique=False)
 
 
 def downgrade() -> None:

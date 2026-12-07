@@ -1,6 +1,6 @@
 import os
 from dotenv import load_dotenv
-load_dotenv(override=True)
+load_dotenv()
 
 class Settings:
     BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -106,6 +106,23 @@ class Settings:
 
     # Rate limiting (disabled in tests)
     RATE_LIMIT_ENABLED = os.getenv("RATE_LIMIT_ENABLED", "true").lower() == "true"
+
+    # --- Upload & OCR configuration ---
+    MAX_UPLOAD_BYTES = int(os.getenv("MAX_UPLOAD_BYTES", str(15 * 1024 * 1024)))
+    INVOICE_TOTAL_TOLERANCE = float(os.getenv("INVOICE_TOTAL_TOLERANCE", "2.0"))
+    TESSERACT_CMD = os.getenv("TESSERACT_CMD")
+    OCR_ENABLE_EASYOCR_FALLBACK = os.getenv("OCR_ENABLE_EASYOCR_FALLBACK", "true").lower() == "true"
+
+    # --- LLM retry configuration ---
+    LLM_MAX_RETRIES = int(os.getenv("LLM_MAX_RETRIES", "3"))
+    LLM_RETRY_BASE_DELAY = float(os.getenv("LLM_RETRY_BASE_DELAY", "0.5"))
+    LLM_RETRY_MAX_DELAY = float(os.getenv("LLM_RETRY_MAX_DELAY", "8.0"))
+
+    # --- Background worker configuration ---
+    EMBEDDED_WORKER_ENABLED = os.getenv("EMBEDDED_WORKER_ENABLED", "true").lower() == "true"
+    WORKER_POLL_INTERVAL_SECONDS = float(os.getenv("WORKER_POLL_INTERVAL_SECONDS", "1.0"))
+    WORKER_MAX_CONCURRENCY = int(os.getenv("WORKER_MAX_CONCURRENCY", "2"))
+    JOB_TIMEOUT_SECONDS = int(os.getenv("JOB_TIMEOUT_SECONDS", "180"))
 
     # Demo-data seeding on startup when the database has no businesses.
     # Defaults ON in development, OFF in production (opt in with AUTO_SEED=true).

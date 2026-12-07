@@ -4,7 +4,7 @@ from db import get_session
 from schemas.insights import InsightGenerateRequest, InsightGenerateResponse
 from agents.insight_agent import generate_insights
 from services.pitchdeck_service import compute_business_metrics
-from services.insight_engine import build_insights, llm_enrichment
+from services import insight_engine
 from utils.auth import get_current_business_id, enforce_business_access
 
 router = APIRouter()
@@ -31,10 +31,10 @@ def get_business_insights(business_id: int, db: Session = Depends(get_session),
     except ValueError:
         raise HTTPException(status_code=404, detail="Business not found")
 
-    insights = build_insights(db, business_id, metrics)
+    insights = insight_engine.build_insights(db, business_id, metrics)
 
     try:
-        extras = llm_enrichment(metrics, max_items=1)
+        extras = insight_engine.llm_enrichment(metrics, max_items=1)
     except Exception:
         extras = []
     existing_titles = {i["title"] for i in insights}

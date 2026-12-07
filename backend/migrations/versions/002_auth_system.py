@@ -48,7 +48,8 @@ def upgrade() -> None:
     # Backfill password_hash from legacy hashed_password, then drop old column
     op.execute('UPDATE "user" SET password_hash = hashed_password WHERE password_hash IS NULL')
     op.drop_column('user', 'hashed_password')
-    op.alter_column('user', 'password_hash', nullable=False)
+    if op.get_bind().dialect.name != 'sqlite':
+        op.alter_column('user', 'password_hash', nullable=False)
 
     # ---- AuthSession table ----
     op.create_table(

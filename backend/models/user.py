@@ -5,7 +5,8 @@ from sqlmodel import SQLModel, Field, Relationship
 
 class User(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
-    business_id: Optional[int] = Field(default=None, foreign_key="business.id")
+    business_id: Optional[int] = Field(default=None, foreign_key="business.id", index=True)
+    name: Optional[str] = None
     email: str = Field(unique=True, index=True)
     phone: Optional[str] = None
     password_hash: str

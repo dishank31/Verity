@@ -10,7 +10,7 @@ from alembic import context
 
 # Import all SQLModel models so metadata is populated
 from sqlmodel import SQLModel
-from models import business, contact, invoice, transaction, raw_event, user
+from models import business, contact, invoice, transaction, raw_event, user, auth_session, ai_cache, background_job
 from config import settings
 
 # Alembic Config object
